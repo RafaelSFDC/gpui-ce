@@ -1298,6 +1298,19 @@ enum InputModality {
 }
 
 /// Holds the state for a specific window.
+/// Typed debug provenance for an accessibility node captured during prepaint.
+#[derive(Clone, Debug, Default)]
+pub struct A11yNodeDebugInfo {
+    /// Whether the node was created via `Element::a11y_synthetic_children`.
+    pub synthetic: bool,
+    /// Type name of the `Render` view rendering when the node was created.
+    pub view: Option<&'static str>,
+    /// Leaf `ElementId` debug string of the creating element.
+    pub element_id: Option<String>,
+    /// Source location where the creating element was constructed.
+    pub source_location: Option<&'static core::panic::Location<'static>>,
+}
+
 pub struct Window {
     pub(crate) handle: AnyWindowHandle,
     pub(crate) invalidator: WindowInvalidator,
@@ -7297,6 +7310,13 @@ impl Window {
     /// Window-space bounds, in logical pixels, of a node in the last built tree.
     pub fn a11y_node_bounds(&self, node: accesskit::NodeId) -> Option<Bounds<Pixels>> {
         self.a11y.last_node_bounds(node)
+    }
+
+    /// Typed provenance metadata (`element_id`, `view`, `source_location`, `synthetic`) for a
+    /// node in the last built accessibility tree, avoiding JSON serialization/parsing.
+    /// Populated in `debug_assertions` builds; returns `None` in release builds.
+    pub fn a11y_node_debug_info(&self, node: accesskit::NodeId) -> Option<A11yNodeDebugInfo> {
+        self.a11y.last_node_debug_info(node)
     }
 
     /// How many accessibility trees this window has built; zero before the

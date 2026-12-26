@@ -135,6 +135,25 @@ impl A11yDebug {
         self.last_node_info = node_info.clone();
     }
 
+    pub(crate) fn node_debug_info(&self, id: NodeId) -> Option<crate::A11yNodeDebugInfo> {
+        #[cfg(debug_assertions)]
+        {
+            self.last_node_info
+                .get(&id)
+                .map(|info| crate::A11yNodeDebugInfo {
+                    synthetic: info.synthetic,
+                    view: info.view,
+                    element_id: info.element_id.clone(),
+                    source_location: info.source_location,
+                })
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = id;
+            None
+        }
+    }
+
     /// Serialize the last tree update to a readable JSON string. Node ids are
     /// replaced with short ephemeral ids (`a`, `b`, ..., `z`, `aa`, ...).
     pub(crate) fn to_json(&self) -> Option<String> {

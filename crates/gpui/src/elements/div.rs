@@ -2029,20 +2029,59 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     }
 
     /// Associates this element with another element's `aria_id` (`aria-controls`).
+    /// May be called multiple times to reference multiple target IDs.
     fn aria_controls(mut self, target_id: impl Into<SharedString>) -> Self {
-        self.interactivity().aria.controls = Some(target_id.into());
+        self.interactivity().aria.controls.push(target_id.into());
+        self
+    }
+
+    /// Associates this element with multiple target `aria_id`s (`aria-controls`).
+    fn aria_controls_ids(
+        mut self,
+        target_ids: impl IntoIterator<Item = impl Into<SharedString>>,
+    ) -> Self {
+        self.interactivity()
+            .aria
+            .controls
+            .extend(target_ids.into_iter().map(Into::into));
         self
     }
 
     /// Names this element using another element's `aria_id` (`aria-labelledby`).
+    /// May be called multiple times to reference multiple target IDs.
     fn aria_labelled_by(mut self, target_id: impl Into<SharedString>) -> Self {
-        self.interactivity().aria.labelled_by = Some(target_id.into());
+        self.interactivity().aria.labelled_by.push(target_id.into());
+        self
+    }
+
+    /// Names this element using multiple target `aria_id`s (`aria-labelledby`).
+    fn aria_labelled_by_ids(
+        mut self,
+        target_ids: impl IntoIterator<Item = impl Into<SharedString>>,
+    ) -> Self {
+        self.interactivity()
+            .aria
+            .labelled_by
+            .extend(target_ids.into_iter().map(Into::into));
         self
     }
 
     /// Describes this element using another element's `aria_id` (`aria-describedby`).
+    /// May be called multiple times to reference multiple target IDs.
     fn aria_described_by(mut self, target_id: impl Into<SharedString>) -> Self {
-        self.interactivity().aria.described_by = Some(target_id.into());
+        self.interactivity().aria.described_by.push(target_id.into());
+        self
+    }
+
+    /// Describes this element using multiple target `aria_id`s (`aria-describedby`).
+    fn aria_described_by_ids(
+        mut self,
+        target_ids: impl IntoIterator<Item = impl Into<SharedString>>,
+    ) -> Self {
+        self.interactivity()
+            .aria
+            .described_by
+            .extend(target_ids.into_iter().map(Into::into));
         self
     }
 
@@ -2791,7 +2830,7 @@ impl Element for Div {
 
     fn a11y_relations(&self) -> Option<AriaRelations> {
         let a = &self.interactivity.aria;
-        if a.controls.is_some() || a.labelled_by.is_some() || a.described_by.is_some() {
+        if !a.controls.is_empty() || !a.labelled_by.is_empty() || !a.described_by.is_empty() {
             Some(AriaRelations {
                 controls: a.controls.clone(),
                 labelled_by: a.labelled_by.clone(),
@@ -3136,9 +3175,9 @@ pub(crate) struct AriaProperties {
     pub(crate) required: Option<bool>,
     pub(crate) invalid: Option<accesskit::Invalid>,
     pub(crate) has_popup: Option<accesskit::HasPopup>,
-    pub(crate) controls: Option<SharedString>,
-    pub(crate) labelled_by: Option<SharedString>,
-    pub(crate) described_by: Option<SharedString>,
+    pub(crate) controls: SmallVec<[SharedString; 2]>,
+    pub(crate) labelled_by: SmallVec<[SharedString; 2]>,
+    pub(crate) described_by: SmallVec<[SharedString; 2]>,
     pub(crate) live_atomic: Option<bool>,
 }
 
@@ -4844,12 +4883,12 @@ impl Interactivity {
 /// Unresolved ARIA ID-reference attributes recorded on an element during prepaint.
 #[derive(Clone, Debug, Default)]
 pub struct AriaRelations {
-    /// Target `aria_id` for `aria-controls`.
-    pub controls: Option<SharedString>,
-    /// Target `aria_id` for `aria-labelledby`.
-    pub labelled_by: Option<SharedString>,
-    /// Target `aria_id` for `aria-describedby`.
-    pub described_by: Option<SharedString>,
+    /// Target `aria_id`s for `aria-controls`.
+    pub controls: SmallVec<[SharedString; 2]>,
+    /// Target `aria_id`s for `aria-labelledby`.
+    pub labelled_by: SmallVec<[SharedString; 2]>,
+    /// Target `aria_id`s for `aria-describedby`.
+    pub described_by: SmallVec<[SharedString; 2]>,
 }
 
 /// The state that an element with an [`ElementId`] keeps between frames, such as its focus handle and scroll offset.

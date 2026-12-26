@@ -322,26 +322,32 @@ impl A11y {
                 let Some(&idx) = node_index.get(&src_id) else {
                     continue;
                 };
-                if let Some(target_aid) = rels.controls {
-                    if let Some(&tid) = author_to_node.get(target_aid.as_ref()) {
-                        update.nodes[idx].1.set_controls(vec![tid]);
-                    } else {
-                        self.last_dangling_relations.push((src_id, "aria-controls", target_aid));
-                    }
+                let mut resolve_ids =
+                    |attr: &'static str,
+                     targets: smallvec::SmallVec<[SharedString; 2]>|
+                     -> Vec<NodeId> {
+                        let mut out = Vec::with_capacity(targets.len());
+                        for target_aid in targets {
+                            if let Some(&tid) = author_to_node.get(target_aid.as_ref()) {
+                                out.push(tid);
+                            } else {
+                                self.last_dangling_relations
+                                    .push((src_id, attr, target_aid));
+                            }
+                        }
+                        out
+                    };
+                let controls = resolve_ids("aria-controls", rels.controls);
+                if !controls.is_empty() {
+                    update.nodes[idx].1.set_controls(controls);
                 }
-                if let Some(target_aid) = rels.labelled_by {
-                    if let Some(&tid) = author_to_node.get(target_aid.as_ref()) {
-                        update.nodes[idx].1.set_labelled_by(vec![tid]);
-                    } else {
-                        self.last_dangling_relations.push((src_id, "aria-labelledby", target_aid));
-                    }
+                let labelled_by = resolve_ids("aria-labelledby", rels.labelled_by);
+                if !labelled_by.is_empty() {
+                    update.nodes[idx].1.set_labelled_by(labelled_by);
                 }
-                if let Some(target_aid) = rels.described_by {
-                    if let Some(&tid) = author_to_node.get(target_aid.as_ref()) {
-                        update.nodes[idx].1.set_described_by(vec![tid]);
-                    } else {
-                        self.last_dangling_relations.push((src_id, "aria-describedby", target_aid));
-                    }
+                let described_by = resolve_ids("aria-describedby", rels.described_by);
+                if !described_by.is_empty() {
+                    update.nodes[idx].1.set_described_by(described_by);
                 }
             }
         }
@@ -356,6 +362,10 @@ impl A11y {
         #[cfg(debug_assertions)]
         self.debug.capture_node_info(&self.nodes.node_info);
         update
+    }
+
+    pub(crate) fn last_node_debug_info(&self, id: NodeId) -> Option<crate::A11yNodeDebugInfo> {
+        self.debug.node_debug_info(id)
     }
 
     pub(crate) fn debug_tree_json(&self) -> Option<String> {
