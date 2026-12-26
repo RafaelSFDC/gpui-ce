@@ -327,6 +327,35 @@ impl SvgRenderer {
         Ok(Some((size, alpha_mask)))
     }
 
+    pub(crate) fn render_polychrome(
+        &self,
+        params: &RenderSvgParams,
+        bytes: Option<&[u8]>,
+        cx: &App,
+    ) -> Result<Option<(Size<DevicePixels>, Vec<u8>)>> {
+        anyhow::ensure!(!params.size.is_zero(), "can't render at a zero size");
+
+        let mut bytes = bytes.map(|bytes| std::borrow::Cow::Borrowed(bytes));
+        if bytes.is_none() {
+            let entry = cx.get_asset(params.path.clone());
+            bytes = entry.and_then(|entry| entry.load());
+        }
+        let Some(bytes) = bytes else { return Ok(None) };
+        let bytes = bytes.as_ref();
+
+        let pixmap = self.render_pixmap(bytes, SvgSize::Size(params.size))?;
+        let size = Size::new(
+            DevicePixels(pixmap.width() as i32),
+            DevicePixels(pixmap.height() as i32),
+        );
+        let mut pixels = pixmap.take();
+        for pixel in pixels.chunks_exact_mut(4) {
+            swap_rgba_pa_to_bgra(pixel);
+        }
+
+        Ok(Some((size, pixels)))
+    }
+
     fn render_pixmap(&self, bytes: &[u8], size: SvgSize) -> Result<Pixmap, usvg::Error> {
         let tree = usvg::Tree::from_data(bytes, &self.usvg_options)?;
         rasterize_tree(&tree, size)

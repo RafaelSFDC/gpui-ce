@@ -344,6 +344,34 @@ impl RenderImage {
         }
     }
 
+    /// Creates a single-frame image from packed BGRA pixel bytes.
+    ///
+    /// Returns `None` if `bgra_pixels.len()` does not equal `width * height * 4`
+    /// or if the multiplication overflows.
+    pub fn from_bgra(width: u32, height: u32, bgra_pixels: Vec<u8>) -> Option<Self> {
+        let buffer = image::ImageBuffer::<image::Rgba<u8>, Vec<u8>>::from_raw(
+            width,
+            height,
+            bgra_pixels,
+        )?;
+        Some(Self::new(SmallVec::from_const([Frame::new(buffer)])))
+    }
+
+    /// Creates a single-frame image from packed RGBA pixel bytes, converting to BGRA.
+    ///
+    /// Returns `None` if `rgba_pixels.len()` does not equal `width * height * 4`
+    /// or if the multiplication overflows.
+    pub fn from_rgba(width: u32, height: u32, mut rgba_pixels: Vec<u8>) -> Option<Self> {
+        let expected_len = width.checked_mul(height)?.checked_mul(4)? as usize;
+        if rgba_pixels.len() != expected_len {
+            return None;
+        }
+        for pixel in rgba_pixels.chunks_exact_mut(4) {
+            pixel.swap(0, 2);
+        }
+        Self::from_bgra(width, height, rgba_pixels)
+    }
+
     /// Returns the pixels of frame `frame_index` as BGRA bytes, four per pixel, with rows packed and
     /// no padding.
     ///
@@ -519,5 +547,33 @@ mod tests {
         let result = assets.extend(Arc::new(StubAssetSource).iter_ondemand());
         assert!(result.is_ok());
         test_load_from(&assets);
+    }
+
+    #[test]
+    fn render_image_from_bgra_preserves_channels() {
+        let pixels = vec![10, 20, 30, 255, 40, 50, 60, 128];
+        let image = RenderImage::from_bgra(2, 1, pixels.clone()).expect("valid bgra buffer");
+        assert_eq!(image.frame_count(), 1);
+        assert_eq!(image.size(0), size(DevicePixels(2), DevicePixels(1)));
+        assert_eq!(image.as_bytes(0), Some(pixels.as_slice()));
+    }
+
+    #[test]
+    fn render_image_from_rgba_swaps_red_and_blue() {
+        let rgba = vec![10, 20, 30, 255, 40, 50, 60, 128];
+        let image = RenderImage::from_rgba(2, 1, rgba).expect("valid rgba buffer");
+        assert_eq!(image.frame_count(), 1);
+        assert_eq!(image.size(0), size(DevicePixels(2), DevicePixels(1)));
+        assert_eq!(
+            image.as_bytes(0),
+            Some([30u8, 20, 10, 255, 60, 50, 40, 128].as_slice())
+        );
+    }
+
+    #[test]
+    fn render_image_from_raw_rejects_mismatched_length() {
+        assert!(RenderImage::from_bgra(2, 2, vec![0; 4]).is_none());
+        assert!(RenderImage::from_rgba(2, 2, vec![0; 4]).is_none());
+        assert!(RenderImage::from_rgba(u32::MAX, 2, vec![]).is_none());
     }
 }

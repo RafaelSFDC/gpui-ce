@@ -917,6 +917,22 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// The default implementation does nothing for platforms that do not support
     /// changing window visibility at runtime.
     fn set_visible(&self, _visible: bool) {}
+    /// Returns whether the window is currently visible.
+    fn is_visible(&self) -> bool {
+        true
+    }
+    /// Returns whether the window is currently minimized.
+    fn is_minimized(&self) -> bool {
+        false
+    }
+    /// Moves and resizes the window without activating it.
+    fn set_bounds(&self, _bounds: Bounds<Pixels>) {}
+    /// Enables or disables the non-activating window style (`WS_EX_NOACTIVATE` on Windows).
+    fn set_no_activate(&self, _no_activate: bool) {}
+    /// Enables or disables pointer click-through (`WS_EX_TRANSPARENT | WS_EX_LAYERED` on Windows).
+    fn set_click_through(&self, _click_through: bool) {}
+    /// Enables or disables always-on-top z-ordering (`HWND_TOPMOST` on Windows).
+    fn set_always_on_top(&self, _always_on_top: bool) {}
     fn minimize(&self);
     fn zoom(&self);
     fn toggle_fullscreen(&self);
@@ -1871,6 +1887,7 @@ pub enum AtlasKey {
         format: RasterizedGlyphFormat,
     },
     Svg(RenderSvgParams),
+    PolychromeSvg(RenderSvgParams),
     Image(RenderImageParams),
 }
 
@@ -1891,6 +1908,7 @@ impl AtlasKey {
                 RasterizedGlyphFormat::BgraColor => AtlasTextureKind::Polychrome,
             },
             AtlasKey::Svg(_) => AtlasTextureKind::Monochrome,
+            AtlasKey::PolychromeSvg(_) => AtlasTextureKind::Polychrome,
             AtlasKey::Image(_) => AtlasTextureKind::Polychrome,
         }
     }
@@ -2708,6 +2726,12 @@ pub struct WindowOptions {
 
     /// Tab group name, allows opening the window as a native tab on macOS 10.12+. Windows with the same tabbing identifier will be grouped together.
     pub tabbing_identifier: Option<String>,
+
+    /// Whether the window should be created as non-activating (`WS_EX_NOACTIVATE` on Windows).
+    pub no_activate: bool,
+
+    /// Whether the window should stay above normal windows (`WS_EX_TOPMOST` on Windows).
+    pub always_on_top: bool,
 }
 
 impl FluentBuilder for WindowOptions {}
@@ -2776,6 +2800,12 @@ pub struct WindowParams {
 
     #[cfg(target_os = "macos")]
     pub tabbing_identifier: Option<String>,
+
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    pub no_activate: bool,
+
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    pub always_on_top: bool,
 }
 
 /// Represents the status of how a window should be opened.
@@ -2844,6 +2874,8 @@ impl Default for WindowOptions {
             window_min_size: None,
             window_decorations: None,
             tabbing_identifier: None,
+            no_activate: false,
+            always_on_top: false,
         }
     }
 }
@@ -3639,6 +3671,36 @@ impl ImageFormat {
             _ => None,
         }
     }
+
+    /// Guesses the image format from the leading bytes (magic bytes) of `bytes`.
+    ///
+    /// Supports all raster formats handled by [`ImageFormat`] as well as SVG documents.
+    pub fn guess(bytes: &[u8]) -> Option<Self> {
+        match image::guess_format(bytes) {
+            Ok(image::ImageFormat::Png) => Some(Self::Png),
+            Ok(image::ImageFormat::Jpeg) => Some(Self::Jpeg),
+            Ok(image::ImageFormat::Gif) => Some(Self::Gif),
+            Ok(image::ImageFormat::WebP) => Some(Self::Webp),
+            Ok(image::ImageFormat::Bmp) => Some(Self::Bmp),
+            Ok(image::ImageFormat::Tiff) => Some(Self::Tiff),
+            Ok(image::ImageFormat::Ico) => Some(Self::Ico),
+            Ok(image::ImageFormat::Pnm) => Some(Self::Pnm),
+            _ => {
+                let trimmed = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+                let trimmed = trimmed.trim_ascii_start();
+                let prefix_len = trimmed.len().min(512);
+                let prefix = std::str::from_utf8(&trimmed[..prefix_len]).ok()?;
+                let lower = prefix.to_ascii_lowercase();
+                if lower.starts_with("<svg")
+                    || (lower.starts_with("<?xml") && lower.contains("<svg"))
+                {
+                    Some(Self::Svg)
+                } else {
+                    None
+                }
+            }
+        }
+    }
 }
 
 /// An image, with a format and certain bytes
@@ -3698,6 +3760,14 @@ impl Image {
             format,
             bytes,
         }
+    }
+
+    /// Creates an image by guessing the format from the leading bytes.
+    ///
+    /// Returns `None` if the format cannot be recognized.
+    pub fn from_bytes_auto(bytes: Vec<u8>) -> Option<Self> {
+        let format = ImageFormat::guess(&bytes)?;
+        Some(Self::from_bytes(format, bytes))
     }
 
     /// Get this image's ID
@@ -4077,5 +4147,32 @@ mod window_button_layout_tests {
     #[test]
     fn test_window_button_layout_parse_all_invalid() {
         assert!(WindowButtonLayout::parse("asdfghjkl").is_err());
+    }
+
+    #[test]
+    fn test_image_format_guess_and_from_bytes_auto() {
+        assert_eq!(
+            ImageFormat::guess(b"\x89PNG\r\n\x1a\n"),
+            Some(ImageFormat::Png)
+        );
+        assert_eq!(
+            ImageFormat::guess(b"\xff\xd8\xff\xe0\x00\x10JFIF"),
+            Some(ImageFormat::Jpeg)
+        );
+        assert_eq!(ImageFormat::guess(b"BM\x00\x00"), Some(ImageFormat::Bmp));
+        assert_eq!(
+            ImageFormat::guess(b"  <svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"),
+            Some(ImageFormat::Svg)
+        );
+        assert_eq!(
+            ImageFormat::guess(b"\xef\xbb\xbf<?xml version=\"1.0\"?><svg></svg>"),
+            Some(ImageFormat::Svg)
+        );
+        assert_eq!(ImageFormat::guess(b"not an image"), None);
+
+        let img = Image::from_bytes_auto(b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec())
+            .expect("should detect svg");
+        assert_eq!(img.format(), ImageFormat::Svg);
+        assert!(Image::from_bytes_auto(b"nope".to_vec()).is_none());
     }
 }

@@ -31,3 +31,13 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 6. **Patch F — Inbound OLE external drag modifiers & `DROPEFFECT` (`gpui`, `gpui_windows`)**
    - `crates/gpui/src/external_drop.rs` (exported in `gpui.rs`): Cross-platform thread-local bridge for `ExternalDropEffect`, `ExternalDropAllowed`, `set_drop_effect`, `drop_allows`, and `dragged_with_right_button`.
    - `crates/gpui_windows/src/window.rs`: `WindowsDragDropHandler_Impl` now dispatches `ModifiersChanged` from OLE `grfKeyState` before each `FileDropEvent`, exposes `allowed_effects` and `right_button`, and resolves `*pdweffect` from the app's answer (defaulting to `DROPEFFECT_COPY` masked by `allowed` when unanswered).
+
+7. **Patch G — Wave 1 Downstream Ergonomics (`gpui`, `gpui_windows`)**
+   - `crates/gpui/src/assets.rs`: Added `RenderImage::from_bgra` and `RenderImage::from_rgba` (with bounds-checked R↔B swap).
+   - `crates/gpui/src/platform.rs`: Added `ImageFormat::guess` (magic bytes + SVG fallback), `Image::from_bytes_auto`, `AtlasKey::PolychromeSvg`, `WindowOptions`/`WindowParams` fields `no_activate` and `always_on_top`, and `PlatformWindow::{is_visible, is_minimized, set_bounds, set_no_activate, set_click_through, set_always_on_top}` defaults.
+   - `crates/gpui/src/svg_renderer.rs`, `crates/gpui/src/window.rs`, `crates/gpui/src/elements/svg.rs`: Added `svg().preserve_colors(true)` backed by `SvgRenderer::render_polychrome` and `Window::paint_polychrome_svg`.
+   - `crates/gpui/src/window.rs`: Exposed `Window::{is_visible, is_minimized, set_bounds, set_no_activate, set_click_through, set_always_on_top}` and `#[cfg(target_os = "windows")] Window::hwnd`.
+   - `crates/gpui/src/prelude.rs`: Re-exported `ColorExt`.
+   - `crates/gpui_windows/src/platform.rs`: Enabled `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` on non-headless startup.
+   - `crates/gpui_windows/src/window.rs`: Applied `no_activate` / `always_on_top` styles on creation and implemented re-entrancy-safe `is_visible`, `is_minimized`, `set_bounds`, `set_no_activate`, `set_click_through`, and `set_always_on_top`.
+   - `crates/gpui_windows/src/events.rs`: Handled `WM_NCRBUTTONUP` on `HTCAPTION` by opening the native Windows system menu asynchronously via `GetSystemMenu` + `TrackPopupMenu`.

@@ -499,6 +499,12 @@ impl WindowsWindow {
         if !disable_direct_composition {
             dwexstyle |= WS_EX_NOREDIRECTIONBITMAP;
         }
+        if params.no_activate {
+            dwexstyle |= WS_EX_NOACTIVATE;
+        }
+        if params.always_on_top {
+            dwexstyle |= WS_EX_TOPMOST;
+        }
 
         let hinstance = get_module_handle();
         let display = if let Some(display_id) = params.display_id {
@@ -975,6 +981,137 @@ impl PlatformWindow for WindowsWindow {
                     unsafe {
                         ShowWindowAsync(hwnd, SW_HIDE).ok().log_err();
                     }
+                }
+            })
+            .detach();
+    }
+
+    fn is_visible(&self) -> bool {
+        unsafe { IsWindowVisible(self.0.hwnd).as_bool() }
+    }
+
+    fn is_minimized(&self) -> bool {
+        unsafe { IsIconic(self.0.hwnd).as_bool() }
+    }
+
+    fn set_bounds(&self, bounds: Bounds<Pixels>) {
+        let hwnd = self.0.hwnd;
+        let device_bounds = bounds.to_device_pixels(self.scale_factor());
+        let rect = calculate_window_rect(device_bounds, &self.state.border_offset);
+
+        self.0
+            .executor
+            .spawn(async move {
+                unsafe {
+                    SetWindowPos(
+                        hwnd,
+                        None,
+                        rect.left,
+                        rect.top,
+                        rect.right - rect.left,
+                        rect.bottom - rect.top,
+                        SWP_NOZORDER | SWP_NOACTIVATE,
+                    )
+                    .context("unable to set window bounds")
+                    .log_err();
+                }
+            })
+            .detach();
+    }
+
+    fn set_no_activate(&self, no_activate: bool) {
+        let hwnd = self.0.hwnd;
+        self.0
+            .executor
+            .spawn(async move {
+                unsafe {
+                    let current = get_window_long(hwnd, GWL_EXSTYLE);
+                    let next = if no_activate {
+                        current | WS_EX_NOACTIVATE.0 as isize
+                    } else {
+                        current & !(WS_EX_NOACTIVATE.0 as isize)
+                    };
+                    if next != current {
+                        set_window_long(hwnd, GWL_EXSTYLE, next);
+                        SetWindowPos(
+                            hwnd,
+                            None,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE
+                                | SWP_NOSIZE
+                                | SWP_NOZORDER
+                                | SWP_NOACTIVATE
+                                | SWP_FRAMECHANGED,
+                        )
+                        .context("unable to update WS_EX_NOACTIVATE")
+                        .log_err();
+                    }
+                }
+            })
+            .detach();
+    }
+
+    fn set_click_through(&self, click_through: bool) {
+        let hwnd = self.0.hwnd;
+        self.0
+            .executor
+            .spawn(async move {
+                unsafe {
+                    let mask = (WS_EX_TRANSPARENT | WS_EX_LAYERED).0 as isize;
+                    let current = get_window_long(hwnd, GWL_EXSTYLE);
+                    let next = if click_through {
+                        current | mask
+                    } else {
+                        current & !mask
+                    };
+                    if next != current {
+                        set_window_long(hwnd, GWL_EXSTYLE, next);
+                        SetWindowPos(
+                            hwnd,
+                            None,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE
+                                | SWP_NOSIZE
+                                | SWP_NOZORDER
+                                | SWP_NOACTIVATE
+                                | SWP_FRAMECHANGED,
+                        )
+                        .context("unable to update click-through style")
+                        .log_err();
+                    }
+                }
+            })
+            .detach();
+    }
+
+    fn set_always_on_top(&self, always_on_top: bool) {
+        let hwnd = self.0.hwnd;
+        self.0
+            .executor
+            .spawn(async move {
+                let insert_after = if always_on_top {
+                    HWND_TOPMOST
+                } else {
+                    HWND_NOTOPMOST
+                };
+                unsafe {
+                    SetWindowPos(
+                        hwnd,
+                        Some(insert_after),
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                    )
+                    .context("unable to update always-on-top z-order")
+                    .log_err();
                 }
             })
             .detach();

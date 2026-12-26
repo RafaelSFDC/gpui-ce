@@ -49,6 +49,7 @@ pub struct Svg {
     external_path: Option<SharedString>,
     data: Option<Arc<[u8]>>,
     data_path: Option<SharedString>,
+    preserve_colors: bool,
 }
 
 /// Creates an [`Svg`] element with no source yet.
@@ -73,10 +74,17 @@ pub fn svg() -> Svg {
         external_path: None,
         data: None,
         data_path: None,
+        preserve_colors: false,
     }
 }
 
 impl Svg {
+    /// Renders the SVG in full color (polychrome) instead of tinting its alpha mask with `text_color`.
+    pub fn preserve_colors(mut self, preserve: bool) -> Self {
+        self.preserve_colors = preserve;
+        self
+    }
+
     /// Sets the SVG from bytes that are already in memory, such as one included with `include_bytes!`.
     ///
     /// The bytes are copied into the element. The raster cache keys on both the data hash and
@@ -170,6 +178,30 @@ impl Element for Svg {
                         transformation.into_matrix(bounds.center(), window.scale_factor())
                     })
                     .unwrap_or_default();
+
+                if self.preserve_colors {
+                    let opacity = style.opacity.unwrap_or(1.0);
+                    if let Some((data, path)) = self.data.as_ref().zip(self.data_path.as_ref()) {
+                        window
+                            .paint_polychrome_svg(bounds, path.clone(), Some(&**data), opacity, cx)
+                            .log_err();
+                    } else if let Some(path) = self.external_path.as_ref() {
+                        let Some(bytes) = window
+                            .use_asset::<SvgAsset>(path, cx)
+                            .and_then(|asset| asset.log_err())
+                        else {
+                            return;
+                        };
+                        window
+                            .paint_polychrome_svg(bounds, path.clone(), Some(&bytes), opacity, cx)
+                            .log_err();
+                    } else if let Some(path) = self.path.as_ref() {
+                        window
+                            .paint_polychrome_svg(bounds, path.clone(), None, opacity, cx)
+                            .log_err();
+                    }
+                    return;
+                }
 
                 if let Some((data, path)) = self.data.as_ref().zip(self.data_path.as_ref()) {
                     if let Some(color) = style.text.color {

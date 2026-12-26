@@ -1164,6 +1164,38 @@ impl WindowsWindowInner {
             }
         }
 
+        if button == MouseButton::Right && wparam.0 as u32 == HTCAPTION {
+            let x = lparam.signed_loword() as i32;
+            let y = lparam.signed_hiword() as i32;
+            self.executor
+                .spawn(async move {
+                    unsafe {
+                        let menu = GetSystemMenu(handle, false);
+                        if !menu.is_invalid() {
+                            let cmd = TrackPopupMenu(
+                                menu,
+                                TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                                x,
+                                y,
+                                Some(0),
+                                handle,
+                                None,
+                            );
+                            if cmd.0 != 0 {
+                                let _ = PostMessageW(
+                                    Some(handle),
+                                    WM_SYSCOMMAND,
+                                    WPARAM(cmd.0 as usize),
+                                    LPARAM(0),
+                                );
+                            }
+                        }
+                    }
+                })
+                .detach();
+            return Some(0);
+        }
+
         None
     }
 

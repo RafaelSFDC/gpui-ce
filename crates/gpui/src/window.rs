@@ -1560,6 +1560,8 @@ impl Window {
             icon,
             #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
             tabbing_identifier,
+            no_activate,
+            always_on_top,
             ..
         } = options;
 
@@ -1586,6 +1588,8 @@ impl Window {
                 icon,
                 #[cfg(target_os = "macos")]
                 tabbing_identifier,
+                no_activate,
+                always_on_top,
             },
         )?;
 
@@ -5097,6 +5101,68 @@ impl Window {
         Ok(())
     }
 
+    /// Paint a full-color (polychrome) SVG into the scene for the next frame at the current stacking context.
+    ///
+    /// This method should only be called as part of the paint phase of element drawing.
+    pub fn paint_polychrome_svg(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        path: SharedString,
+        data: Option<&[u8]>,
+        opacity: f32,
+        cx: &App,
+    ) -> Result<()> {
+        self.invalidator.debug_assert_paint();
+
+        let bounds = self.snap_bounds(bounds);
+
+        let params = RenderSvgParams {
+            path,
+            size: bounds.size.map(|pixels| {
+                DevicePixels::from((pixels.0 * SMOOTH_SVG_SCALE_FACTOR).ceil() as i32)
+            }),
+        };
+
+        let key = crate::AtlasKey::PolychromeSvg(params.clone());
+        let Some(tile) = self.sprite_atlas.get_or_insert_with(&key, &mut || {
+            let Some((size, bytes)) = cx.svg_renderer.render_polychrome(&params, data, cx)? else {
+                return Ok(None);
+            };
+            Ok(Some((size, Cow::Owned(bytes))))
+        })?
+        else {
+            return Ok(());
+        };
+        let content_mask = self.snapped_content_mask();
+        let svg_bounds = Bounds {
+            origin: bounds.center()
+                - Point::new(
+                    ScaledPixels(tile.bounds.size.width.0 as f32 / SMOOTH_SVG_SCALE_FACTOR / 2.),
+                    ScaledPixels(tile.bounds.size.height.0 as f32 / SMOOTH_SVG_SCALE_FACTOR / 2.),
+                ),
+            size: tile
+                .bounds
+                .size
+                .map(|value| ScaledPixels(value.0 as f32 / SMOOTH_SVG_SCALE_FACTOR)),
+        };
+        let final_bounds = svg_bounds
+            .map_origin(|value| ScaledPixels(round_half_toward_zero(value.0)))
+            .map_size(|size| size.ceil());
+
+        self.next_frame.scene.insert_primitive(PolychromeSprite {
+            order: 0,
+            grayscale: false.into(),
+            corner_smoothing: 0.0,
+            bounds: final_bounds,
+            corner_radii: Default::default(),
+            content_mask,
+            tile,
+            opacity,
+        });
+
+        Ok(())
+    }
+
     /// Paint an image into the scene for the next frame at the current z-index.
     /// This method will panic if the frame_index is not valid
     ///
@@ -6814,6 +6880,48 @@ impl Window {
     /// The window manager may still focus a window when it is shown.
     pub fn set_visible(&self, visible: bool) {
         self.platform_window.set_visible(visible);
+    }
+
+    /// Returns whether the window is currently visible at the platform level.
+    pub fn is_visible(&self) -> bool {
+        self.platform_window.is_visible()
+    }
+
+    /// Returns whether the window is currently minimized at the platform level.
+    pub fn is_minimized(&self) -> bool {
+        self.platform_window.is_minimized()
+    }
+
+    /// Moves and resizes the window without activating it.
+    pub fn set_bounds(&self, bounds: Bounds<Pixels>) {
+        self.platform_window.set_bounds(bounds);
+    }
+
+    /// Enables or disables non-activating mode (`WS_EX_NOACTIVATE` on Windows).
+    pub fn set_no_activate(&self, no_activate: bool) {
+        self.platform_window.set_no_activate(no_activate);
+    }
+
+    /// Enables or disables pointer click-through (`WS_EX_TRANSPARENT | WS_EX_LAYERED` on Windows).
+    pub fn set_click_through(&self, click_through: bool) {
+        self.platform_window.set_click_through(click_through);
+    }
+
+    /// Enables or disables always-on-top z-ordering (`HWND_TOPMOST` on Windows).
+    pub fn set_always_on_top(&self, always_on_top: bool) {
+        self.platform_window.set_always_on_top(always_on_top);
+    }
+
+    /// Returns the native `HWND` value on Windows, if available.
+    #[cfg(target_os = "windows")]
+    pub fn hwnd(&self) -> Option<isize> {
+        match raw_window_handle::HasWindowHandle::window_handle(self) {
+            Ok(handle) => match handle.as_raw() {
+                raw_window_handle::RawWindowHandle::Win32(win32) => Some(win32.hwnd.get()),
+                _ => None,
+            },
+            Err(_) => None,
+        }
     }
 
     /// Toggle full screen status on the current window at the platform level.
