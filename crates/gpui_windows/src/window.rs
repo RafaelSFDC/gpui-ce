@@ -855,6 +855,20 @@ impl PlatformWindow for WindowsWindow {
         self.state.appearance.get()
     }
 
+    fn can_start_external_drag(&self) -> bool {
+        true
+    }
+
+    fn start_external_drag(&self, payload: &ExternalDragPayload) -> bool {
+        let ExternalDragPayload::Files(paths) = payload;
+        let paths: Vec<PathBuf> = paths
+            .entries()
+            .iter()
+            .map(|(path, _)| path.clone())
+            .collect();
+        start_file_drag(paths)
+    }
+
     fn display(&self) -> Option<Rc<dyn PlatformDisplay>> {
         Some(Rc::new(self.state.display.get()))
     }
@@ -1422,6 +1436,10 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         unsafe {
+            if is_file_drag_active() {
+                *pdweffect = DROPEFFECT_NONE;
+                return Ok(());
+            }
             let idata_obj = pdataobj.ok()?;
             let config = FORMATETC {
                 cfFormat: CF_HDROP.0,
@@ -1480,6 +1498,10 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
     ) -> windows::core::Result<()> {
         let mut cursor_position = POINT { x: pt.x, y: pt.y };
         unsafe {
+            if is_file_drag_active() {
+                *pdweffect = DROPEFFECT_NONE;
+                return Ok(());
+            }
             *pdweffect = DROPEFFECT_COPY;
             self.0
                 .drop_target_helper
@@ -1522,6 +1544,10 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
         let idata_obj = pdataobj.ok()?;
         let mut cursor_position = POINT { x: pt.x, y: pt.y };
         unsafe {
+            if is_file_drag_active() {
+                *pdweffect = DROPEFFECT_NONE;
+                return Ok(());
+            }
             *pdweffect = DROPEFFECT_COPY;
             self.0
                 .drop_target_helper
