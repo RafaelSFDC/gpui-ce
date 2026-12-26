@@ -13,32 +13,41 @@ use std::cell::Cell;
 /// Drop effect communicated to the OS during an external drag (`DROPEFFECT_*`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExternalDropEffect {
+    /// Copy the dragged items (`DROPEFFECT_COPY`).
     Copy,
+    /// Move the dragged items (`DROPEFFECT_MOVE`).
     Move,
+    /// Create a link/shortcut to the dragged items (`DROPEFFECT_LINK`).
     Link,
 }
 
 /// Drop effects permitted by the external drag source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExternalDropAllowed {
+    /// Whether copying is permitted.
     pub copy: bool,
+    /// Whether moving is permitted.
     pub move_: bool,
+    /// Whether linking is permitted.
     pub link: bool,
 }
 
 impl ExternalDropAllowed {
+    /// Permits copy, move, and link effects.
     pub const ALL: Self = Self {
         copy: true,
         move_: true,
         link: true,
     };
 
+    /// Permits only copy effects.
     pub const COPY_ONLY: Self = Self {
         copy: true,
         move_: false,
         link: false,
     };
 
+    /// Returns `true` if `effect` is allowed by this mask.
     pub const fn allows(self, effect: ExternalDropEffect) -> bool {
         match effect {
             ExternalDropEffect::Copy => self.copy,

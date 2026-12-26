@@ -41,3 +41,7 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
    - `crates/gpui_windows/src/platform.rs`: Enabled `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` on non-headless startup.
    - `crates/gpui_windows/src/window.rs`: Applied `no_activate` / `always_on_top` styles on creation and implemented re-entrancy-safe `is_visible`, `is_minimized`, `set_bounds`, `set_no_activate`, `set_click_through`, and `set_always_on_top`.
    - `crates/gpui_windows/src/events.rs`: Handled `WM_NCRBUTTONUP` on `HTCAPTION` by opening the native Windows system menu asynchronously via `GetSystemMenu` + `TrackPopupMenu`.
+
+8. **Patch H — Wave 5 Polish (`gpui`)**
+   - `crates/gpui/src/elements/uniform_list.rs`: Added `UniformListScrollHandle::{offset, max_offset, base_handle}` and cleared stale `last_item_size` when `item_count == 0`.
+   - `crates/gpui/src/external_drop.rs`: Documented all public variants/fields/methods to eliminate the remaining `missing_docs` warnings.

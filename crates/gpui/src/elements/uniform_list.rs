@@ -205,6 +205,21 @@ impl UniformListScrollHandle {
         })))
     }
 
+    /// Returns the current scroll offset from the underlying [`ScrollHandle`].
+    pub fn offset(&self) -> Point<Pixels> {
+        self.0.borrow().base_handle.offset()
+    }
+
+    /// Returns the maximum scroll offset from the underlying [`ScrollHandle`].
+    pub fn max_offset(&self) -> Point<Pixels> {
+        self.0.borrow().base_handle.max_offset()
+    }
+
+    /// Returns a clone of the underlying [`ScrollHandle`].
+    pub fn base_handle(&self) -> ScrollHandle {
+        self.0.borrow().base_handle.clone()
+    }
+
     /// Scrolls the least amount that brings row `ix` fully into view, placed by `strategy`.
     ///
     /// This is non-strict: a row that is already fully visible doesn't move the list, so
@@ -474,10 +489,14 @@ impl Element for UniformList {
         let item_height = longest_item_size.height;
         let shared_scroll_to_item = self.scroll_handle.as_mut().and_then(|handle| {
             let mut handle = handle.0.borrow_mut();
-            handle.last_item_size = Some(ItemSize {
-                item: padded_bounds.size,
-                contents: content_size,
-            });
+            handle.last_item_size = if self.item_count == 0 {
+                None
+            } else {
+                Some(ItemSize {
+                    item: padded_bounds.size,
+                    contents: content_size,
+                })
+            };
             handle.deferred_scroll_to_item.take()
         });
 
