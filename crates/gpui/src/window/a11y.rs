@@ -154,6 +154,8 @@ pub(crate) struct A11y {
     pub(crate) focus_ids: FxHashMap<NodeId, FocusId>,
     pub(crate) node_bounds: FxHashMap<NodeId, Bounds<Pixels>>,
     pub(crate) action_listeners: FxHashMap<NodeId, Vec<(Action, A11yActionListener)>>,
+    pub(crate) pending_relations: Vec<(NodeId, crate::AriaRelations)>,
+    pub(crate) last_dangling_relations: Vec<(NodeId, &'static str, SharedString)>,
     /// The window's title, used to label the root node so assistive
     /// technology can tell windows apart.
     window_title: Option<SharedString>,
@@ -184,6 +186,8 @@ impl A11y {
             focus_ids: FxHashMap::default(),
             node_bounds: FxHashMap::default(),
             action_listeners: FxHashMap::default(),
+            pending_relations: Vec::new(),
+            last_dangling_relations: Vec::new(),
             window_title,
             last_focus_without_node: None,
             debug: debug::A11yDebug::default(),
@@ -281,17 +285,66 @@ impl A11y {
         }
     }
 
+    pub(crate) fn record_relations(&mut self, node_id: NodeId, rels: crate::AriaRelations) {
+        self.pending_relations.push((node_id, rels));
+    }
+
+    pub(crate) fn dangling_relations(&self) -> &[(NodeId, &'static str, SharedString)] {
+        &self.last_dangling_relations
+    }
+
     /// Clear per-frame state and push the root node to start a new frame.
     pub(crate) fn begin_frame(&mut self) {
         self.focus_ids.clear();
         self.node_bounds.clear();
         self.action_listeners.clear();
+        self.pending_relations.clear();
         self.nodes.begin_frame(self.window_title.as_ref());
     }
 
     /// Finalize the tree and produce a [`TreeUpdate`] for the platform adapter.
     pub(crate) fn end_frame(&mut self, frame: debug::FrameDebugInfo) -> TreeUpdate {
-        let update = self.nodes.finalize();
+        let mut update = self.nodes.finalize();
+        self.last_dangling_relations.clear();
+        if !self.pending_relations.is_empty() {
+            let author_to_node: FxHashMap<String, NodeId> = update
+                .nodes
+                .iter()
+                .filter_map(|(id, n)| n.author_id().map(|aid| (aid.to_string(), *id)))
+                .collect();
+            let node_index: FxHashMap<NodeId, usize> = update
+                .nodes
+                .iter()
+                .enumerate()
+                .map(|(i, (id, _))| (*id, i))
+                .collect();
+            for (src_id, rels) in self.pending_relations.drain(..) {
+                let Some(&idx) = node_index.get(&src_id) else {
+                    continue;
+                };
+                if let Some(target_aid) = rels.controls {
+                    if let Some(&tid) = author_to_node.get(target_aid.as_ref()) {
+                        update.nodes[idx].1.set_controls(vec![tid]);
+                    } else {
+                        self.last_dangling_relations.push((src_id, "aria-controls", target_aid));
+                    }
+                }
+                if let Some(target_aid) = rels.labelled_by {
+                    if let Some(&tid) = author_to_node.get(target_aid.as_ref()) {
+                        update.nodes[idx].1.set_labelled_by(vec![tid]);
+                    } else {
+                        self.last_dangling_relations.push((src_id, "aria-labelledby", target_aid));
+                    }
+                }
+                if let Some(target_aid) = rels.described_by {
+                    if let Some(&tid) = author_to_node.get(target_aid.as_ref()) {
+                        update.nodes[idx].1.set_described_by(vec![tid]);
+                    } else {
+                        self.last_dangling_relations.push((src_id, "aria-describedby", target_aid));
+                    }
+                }
+            }
+        }
         self.debug.capture(
             &update,
             self.nodes.focus,

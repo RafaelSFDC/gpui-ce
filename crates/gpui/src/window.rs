@@ -7252,6 +7252,12 @@ impl Window {
         self.a11y.frame_number()
     }
 
+    /// Returns any unresolved `aria-controls`, `aria-labelledby`, or `aria-describedby`
+    /// author-ID references encountered during the last accessibility frame.
+    pub fn a11y_dangling_relations(&self) -> &[(accesskit::NodeId, &'static str, SharedString)] {
+        self.a11y.dangling_relations()
+    }
+
     /// Register a listener for an accessibility action on a specific node.
     /// The listener will be called when a screen reader requests the given
     /// action on the node identified by `node_id`.
