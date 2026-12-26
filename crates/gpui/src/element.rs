@@ -278,6 +278,12 @@ pub trait Element: 'static + IntoElement {
     /// See the [accessibility guide](crate::_documentation::guides::accessibility) for an overview.
     fn write_a11y_info(&self, _node: &mut accesskit::Node) {}
 
+    /// Returns `true` if this element and its descendants are inert (excluded from hit-testing,
+    /// focus registration, and the accessibility tree).
+    fn is_inert(&self) -> bool {
+        false
+    }
+
     /// Optional ARIA ID-reference attributes (`aria-controls`, `aria-labelledby`, `aria-describedby`),
     /// resolved to AccessKit [`accesskit::NodeId`]s when the frame's tree is finalized.
     fn a11y_relations(&self) -> Option<crate::AriaRelations> {
@@ -708,9 +714,13 @@ impl<E: Element> Drawable<E> {
                     debug_assert_eq!(&*global_id.as_ref().unwrap().0, &*window.element_id_stack);
                 }
 
+                let entered_inert = self.element.is_inert();
+                if entered_inert {
+                    window.inert_depth += 1;
+                }
                 let bounds = window.layout_bounds(layout_id);
                 let mut pushed_a11y_node = false;
-                if window.a11y.is_active() {
+                if window.a11y.is_active() && window.inert_depth == 0 {
                     if let Some(global_id) = global_id.as_ref() {
                         let hidden = self.element.is_a11y_hidden();
                         let role = self.element.a11y_role();
@@ -801,6 +811,9 @@ impl<E: Element> Drawable<E> {
 
                 window.current_inline_fragments = previous_fragments;
                 window.next_frame.dispatch_tree.pop_node();
+                if entered_inert {
+                    window.inert_depth -= 1;
+                }
 
                 if pushed_a11y_node {
                     if let Some(global_id) = global_id.as_ref() {

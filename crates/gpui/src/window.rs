@@ -1375,6 +1375,7 @@ pub struct Window {
     pub(crate) activation_observers: SubscriberSet<(), AnyObserver>,
     pub(crate) focus: Option<FocusId>,
     focus_enabled: bool,
+    pub(crate) inert_depth: usize,
     /// Incremented every time focus moves. Used to invalidate a
     /// pending keyboard activation state when focus changes.
     pub(crate) focus_generation: u64,
@@ -2128,6 +2129,7 @@ impl Window {
             activation_observers: SubscriberSet::new(),
             focus: None,
             focus_enabled: true,
+            inert_depth: 0,
             focus_generation: 0,
             pending_input: None,
             pending_modifier: ModifierState::default(),
@@ -5553,7 +5555,13 @@ impl Window {
     ) -> &mut Hitbox {
         self.invalidator.debug_assert_prepaint();
 
-        let content_mask = self.content_mask();
+        let content_mask = if self.inert_depth > 0 {
+            ContentMask {
+                bounds: Bounds::default(),
+            }
+        } else {
+            self.content_mask()
+        };
         let hitbox_id = self.next_hitbox_id;
         self.next_hitbox_id = self.next_hitbox_id.next();
         let hitbox = Hitbox {
@@ -5591,6 +5599,9 @@ impl Window {
     /// This method should only be called as part of the prepaint phase of element drawing.
     pub fn set_focus_handle(&mut self, focus_handle: &FocusHandle, _: &App) {
         self.invalidator.debug_assert_prepaint();
+        if self.inert_depth > 0 {
+            return;
+        }
         if focus_handle.is_focused(self) {
             self.next_frame.focus = Some(focus_handle.id);
         }
@@ -7241,6 +7252,23 @@ impl Window {
     /// Releases the platform swap chain and transient GPU render targets while hidden; recreated on next draw/resize.
     pub fn release_surface(&self) {
         self.platform_window.release_surface();
+    }
+
+    /// Returns `true` when currently prepainting inside an [`InteractiveElement::inert`] subtree.
+    pub fn is_inert(&self) -> bool {
+        self.inert_depth > 0
+    }
+
+    /// Runs `f` inside an inert scope that skips hit-testing, focus registration, and a11y nodes.
+    pub fn with_inert<R>(&mut self, inert: bool, f: impl FnOnce(&mut Self) -> R) -> R {
+        if inert {
+            self.inert_depth += 1;
+        }
+        let result = f(self);
+        if inert {
+            self.inert_depth -= 1;
+        }
+        result
     }
 
     /// Build this window's accessibility tree every frame, even with no

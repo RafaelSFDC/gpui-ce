@@ -1830,6 +1830,13 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self
     }
 
+    /// Marks this element and its entire subtree as inert, excluding it from hit-testing,
+    /// focus/tab-stop registration, and the accessibility tree.
+    fn inert(mut self, inert: bool) -> Self {
+        self.interactivity().inert = inert;
+        self
+    }
+
     /// Reports this element as the focused node in the accessibility tree, while a focused ancestor is present.
     ///
     /// Use it for composite widgets, such as a menu or listbox, that keep keyboard focus on a container while one child is
@@ -2774,6 +2781,10 @@ impl Element for Div {
         self.interactivity.aria.hidden
     }
 
+    fn is_inert(&self) -> bool {
+        self.interactivity.inert
+    }
+
     fn write_a11y_info(&self, node: &mut accesskit::Node) {
         self.interactivity.write_a11y_info(node);
     }
@@ -3209,6 +3220,7 @@ pub struct Interactivity {
         Vec<(accesskit::Action, crate::window::a11y::A11yActionListener)>,
     pub(crate) a11y_synthetic_children: Option<Box<dyn FnOnce(&mut crate::A11ySubtreeBuilder)>>,
     pub(crate) report_active_descendant_focus: bool,
+    pub(crate) inert: bool,
     pub(crate) override_role: Option<accesskit::Role>,
     pub(crate) aria: AriaProperties,
 
@@ -5294,6 +5306,10 @@ where
 
     fn is_a11y_hidden(&self) -> bool {
         self.element.is_a11y_hidden()
+    }
+
+    fn is_inert(&self) -> bool {
+        self.element.is_inert()
     }
 
     fn write_a11y_info(&self, node: &mut accesskit::Node) {
