@@ -528,18 +528,44 @@ impl Platform for WindowsPlatform {
             .detach();
     }
 
-    fn activate(&self, _ignoring_other_apps: bool) {}
-
-    fn hide(&self) {}
-
-    // todo(windows)
-    fn hide_other_apps(&self) {
-        unimplemented!()
+    fn activate(&self, _ignoring_other_apps: bool) {
+        let hwnd = self
+            .raw_window_handles
+            .read()
+            .first()
+            .map(|entry| entry.as_raw());
+        if let Some(hwnd) = hwnd {
+            unsafe {
+                if IsIconic(hwnd).as_bool() {
+                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                } else if !IsWindowVisible(hwnd).as_bool() {
+                    let _ = ShowWindow(hwnd, SW_SHOW);
+                }
+                let _ = SetForegroundWindow(hwnd);
+            }
+        }
     }
 
-    // todo(windows)
+    fn hide(&self) {
+        let handles: Vec<HWND> = self
+            .raw_window_handles
+            .read()
+            .iter()
+            .map(|entry| entry.as_raw())
+            .collect();
+        for hwnd in handles {
+            unsafe {
+                let _ = ShowWindowAsync(hwnd, SW_HIDE);
+            }
+        }
+    }
+
+    fn hide_other_apps(&self) {
+        log::debug!("hide_other_apps is not supported on Windows");
+    }
+
     fn unhide_other_apps(&self) {
-        unimplemented!()
+        log::debug!("unhide_other_apps is not supported on Windows");
     }
 
     fn displays(&self) -> Vec<Rc<dyn PlatformDisplay>> {

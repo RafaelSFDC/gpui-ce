@@ -1009,6 +1009,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         WindowControls::default()
     }
     fn set_client_inset(&self, _inset: Pixels) {}
+    fn set_bounds(&self, _bounds: Bounds<Pixels>) {}
+    fn set_no_activate(&self, _no_activate: bool) {}
+    fn set_click_through(&self, _click_through: bool) {}
+    fn set_hit_area(&self, _hit_area: Option<Bounds<Pixels>>) {}
+    fn release_surface(&self) {}
     fn gpu_specs(&self) -> Option<GpuSpecs>;
 
     /// Returns the GPU context for this window's renderer.

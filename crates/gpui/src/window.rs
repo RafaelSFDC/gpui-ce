@@ -7218,6 +7218,31 @@ impl Window {
         self.a11y.is_active()
     }
 
+    /// Moves and resizes this window to the given logical client-area bounds without forcing activation.
+    pub fn set_bounds(&self, bounds: Bounds<Pixels>) {
+        self.platform_window.set_bounds(bounds);
+    }
+
+    /// Configures whether clicking this window avoids stealing foreground focus (`WS_EX_NOACTIVATE` + `MA_NOACTIVATE`).
+    pub fn set_no_activate(&self, no_activate: bool) {
+        self.platform_window.set_no_activate(no_activate);
+    }
+
+    /// Configures full pointer click-through (`WS_EX_TRANSPARENT` + `HTTRANSPARENT`).
+    pub fn set_click_through(&self, click_through: bool) {
+        self.platform_window.set_click_through(click_through);
+    }
+
+    /// Restricts interactive hit-testing inside this window to `hit_area` (points outside pass through via `HTTRANSPARENT`).
+    pub fn set_hit_area(&self, hit_area: Option<Bounds<Pixels>>) {
+        self.platform_window.set_hit_area(hit_area);
+    }
+
+    /// Releases the platform swap chain and transient GPU render targets while hidden; recreated on next draw/resize.
+    pub fn release_surface(&self) {
+        self.platform_window.release_surface();
+    }
+
     /// Build this window's accessibility tree every frame, even with no
     /// assistive technology connected, so [`Self::debug_a11y_tree_json`] and
     /// the accessibility actions work for automation. Forces a redraw, since

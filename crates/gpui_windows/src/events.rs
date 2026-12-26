@@ -93,7 +93,13 @@ impl WindowsWindowInner {
             // whichever window was active before the click. If that handler consumes the
             // press, `DefWindowProc` never sees it, so the window is never activated at all.
             // So, let's eagerly activate the window.
-            WM_MOUSEACTIVATE => Some(MA_ACTIVATE as isize),
+            WM_MOUSEACTIVATE => {
+                if self.state.no_activate.get() {
+                    Some(MA_NOACTIVATE as isize)
+                } else {
+                    Some(MA_ACTIVATE as isize)
+                }
+            }
             WM_ACTIVATE => self.handle_activate_msg(wparam),
             WM_CREATE => self.handle_create_msg(handle),
             WM_MOVE => self.handle_move_msg(handle, lparam),
@@ -218,7 +224,48 @@ impl WindowsWindowInner {
             callback();
             self.state.callbacks.moved.set(Some(callback));
         }
+        self.reposition_child_popups();
         Some(0)
+    }
+
+    fn reposition_child_popups(&self) {
+        let popups: Vec<HWND> = self.state.child_popups.borrow().clone();
+        if popups.is_empty() {
+            return;
+        }
+        let mut stale = Vec::new();
+        for popup_hwnd in popups {
+            let Some(popup_win) = window_from_hwnd(popup_hwnd) else {
+                stale.push(popup_hwnd);
+                continue;
+            };
+            let state = popup_win.state.anchored_popup.borrow().clone();
+            if let Some(ps) = state {
+                let (px_x, px_y, px_w, px_h) = compute_anchored_popup_rect(
+                    ps.parent_hwnd,
+                    &ps.opts,
+                    ps.logical_size,
+                    popup_win.state.display.get(),
+                );
+                unsafe {
+                    let _ = SetWindowPos(
+                        popup_hwnd,
+                        Some(HWND_TOPMOST),
+                        px_x,
+                        px_y,
+                        px_w,
+                        px_h,
+                        SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+                    );
+                }
+            }
+        }
+        if !stale.is_empty() {
+            self.state
+                .child_popups
+                .borrow_mut()
+                .retain(|h| !stale.contains(h));
+        }
     }
 
     fn handle_get_min_max_info_msg(&self, lparam: LPARAM) -> Option<isize> {
@@ -262,6 +309,7 @@ impl WindowsWindowInner {
         }
 
         self.handle_size_change(new_size, scale_factor, should_resize_renderer);
+        self.reposition_child_popups();
         Some(0)
     }
 
@@ -345,8 +393,19 @@ impl WindowsWindowInner {
 
     fn handle_destroy_msg(&self, handle: HWND) -> Option<isize> {
         let callback = { self.state.callbacks.close.take() };
-        // Re-enable parent window if this was a modal dialog
-        if let Some(parent_hwnd) = self.parent_hwnd {
+        let is_anchored_popup = self.state.anchored_popup.borrow().is_some();
+        if is_anchored_popup {
+            if let Some(parent_hwnd) = self.parent_hwnd {
+                if let Some(parent_win) = window_from_hwnd(parent_hwnd) {
+                    parent_win
+                        .state
+                        .child_popups
+                        .borrow_mut()
+                        .retain(|h| *h != handle);
+                }
+            }
+        } else if let Some(parent_hwnd) = self.parent_hwnd {
+            // Re-enable parent window if this was a modal dialog
             unsafe {
                 let _ = EnableWindow(parent_hwnd, true);
                 let _ = SetForegroundWindow(parent_hwnd);
@@ -820,6 +879,18 @@ impl WindowsWindowInner {
 
         if !activated {
             this.state.cursor_visible.store(true, Ordering::Relaxed);
+            let should_dismiss = this
+                .state
+                .anchored_popup
+                .borrow()
+                .as_ref()
+                .is_some_and(|ps| ps.opts.grab);
+            if should_dismiss {
+                let hwnd = this.hwnd;
+                unsafe {
+                    let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+                }
+            }
         }
 
         // When the window is activated (gains focus), reset the modifier tracking state.
@@ -949,6 +1020,7 @@ impl WindowsWindowInner {
             }
         }
 
+        self.reposition_child_popups();
         Some(0)
     }
 
@@ -964,6 +1036,23 @@ impl WindowsWindowInner {
     }
 
     fn handle_hit_test_msg(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
+        if self.state.click_through.get() {
+            return Some(HTTRANSPARENT as _);
+        }
+        if let Some(hit_area) = self.state.hit_area.get() {
+            let mut pt = POINT {
+                x: lparam.signed_loword() as i32,
+                y: lparam.signed_hiword() as i32,
+            };
+            unsafe {
+                let _ = ScreenToClient(handle, &mut pt);
+            }
+            let scale = self.state.scale_factor.get();
+            let local = logical_point(pt.x as f32, pt.y as f32, scale);
+            if !hit_area.contains(&local) {
+                return Some(HTTRANSPARENT as _);
+            }
+        }
         if self.state.is_fullscreen() {
             return None;
         }

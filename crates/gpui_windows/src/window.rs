@@ -84,6 +84,12 @@ pub struct WindowsWindowState {
     pub invalidate_devices: Arc<AtomicBool>,
     /// Shared with [`WindowsPlatformState::draw_coordinator`] and every other window.
     pub(crate) draw_coordinator: Rc<DrawCoordinator>,
+    pub(crate) no_activate: Cell<bool>,
+    pub(crate) click_through: Cell<bool>,
+    pub(crate) hit_area: Cell<Option<Bounds<Pixels>>>,
+    pub(crate) is_popup_kind: bool,
+    pub(crate) anchored_popup: RefCell<Option<AnchoredPopupState>>,
+    pub(crate) child_popups: RefCell<Vec<HWND>>,
     fullscreen: Cell<Option<StyleAndBounds>>,
     initial_placement: Cell<Option<WindowOpenStatus>>,
     hwnd: HWND,
@@ -105,6 +111,13 @@ pub(crate) struct WindowsWindowInner {
     pub(crate) main_receiver: PriorityQueueReceiver<RunnableVariant>,
     pub(crate) platform_window_handle: HWND,
     pub(crate) parent_hwnd: Option<HWND>,
+}
+
+#[derive(Clone)]
+pub(crate) struct AnchoredPopupState {
+    pub(crate) parent_hwnd: Option<HWND>,
+    pub(crate) opts: popup::PopupOptions,
+    pub(crate) logical_size: Size<Pixels>,
 }
 
 impl WindowsWindowState {
@@ -183,6 +196,12 @@ impl WindowsWindowState {
             hwnd,
             invalidate_devices,
             draw_coordinator,
+            no_activate: Cell::new(false),
+            click_through: Cell::new(false),
+            hit_area: Cell::new(None),
+            is_popup_kind: false,
+            anchored_popup: RefCell::new(None),
+            child_popups: RefCell::new(Vec::new()),
             direct_manipulation,
             a11y: RefCell::new(None),
         })
@@ -563,7 +582,22 @@ impl WindowsWindow {
         set_non_rude_hwnd(hwnd, true);
         configure_dwm_dark_mode(hwnd, appearance);
         this.state.border_offset.update(hwnd)?;
+        if params.kind == WindowKind::PopUp {
+            this.state.is_popup_kind = true;
+        }
         if let Some(ref opts) = anchored_popup {
+            this.state.no_activate.set(!opts.grab);
+            this.state.is_popup_kind = true;
+            *this.state.anchored_popup.borrow_mut() = Some(AnchoredPopupState {
+                parent_hwnd,
+                opts: opts.clone(),
+                logical_size: params.bounds.size,
+            });
+            if let Some(parent) = parent_hwnd {
+                if let Some(parent_win) = window_from_hwnd(parent) {
+                    parent_win.state.child_popups.borrow_mut().push(hwnd);
+                }
+            }
             let (px_x, px_y, px_w, px_h) =
                 compute_anchored_popup_rect(parent_hwnd, opts, params.bounds.size, display);
             unsafe {
@@ -610,7 +644,7 @@ impl WindowsWindow {
     }
 }
 
-fn compute_anchored_popup_rect(
+pub(crate) fn compute_anchored_popup_rect(
     parent_hwnd: Option<HWND>,
     opts: &popup::PopupOptions,
     logical_size: Size<Pixels>,
@@ -1052,11 +1086,14 @@ impl PlatformWindow for WindowsWindow {
                     SetFocus(Some(hwnd)).ok();
                 }
 
-                // premium ragebait by windows, this is needed because the window
-                // must have received an input event to be able to set itself to foreground
-                // so let's just simulate user input as that seems to be the most reliable way
-                // some more info: https://gist.github.com/Aetopia/1581b40f00cc0cadc93a0e8ccb65dc8c
-                // bonus: this bug also doesn't manifest if you have vs attached to the process
+                unsafe {
+                    if SetForegroundWindow(hwnd).as_bool() {
+                        return;
+                    }
+                }
+
+                // Fallback when Windows foreground lock rejects `SetForegroundWindow` without
+                // recent input: send a single Alt tap only when the first attempt actually failed.
                 let inputs = [
                     INPUT {
                         r#type: INPUT_KEYBOARD,
@@ -1080,9 +1117,6 @@ impl PlatformWindow for WindowsWindow {
                     },
                 ];
                 unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
-
-                // todo(windows)
-                // crate `windows 0.56` reports true as Err
                 unsafe { SetForegroundWindow(hwnd).as_bool() };
             })
             .detach();
@@ -1178,6 +1212,11 @@ impl PlatformWindow for WindowsWindow {
                 } else {
                     unsafe {
                         ShowWindowAsync(hwnd, SW_HIDE).ok().log_err();
+                    }
+                    if this.state.is_popup_kind {
+                        if let Ok(mut renderer) = this.state.renderer.try_borrow_mut() {
+                            renderer.release_surface();
+                        }
                     }
                 }
             })
@@ -1328,6 +1367,76 @@ impl PlatformWindow for WindowsWindow {
 
     fn get_raw_handle(&self) -> HWND {
         self.0.hwnd
+    }
+
+    fn set_bounds(&self, bounds: Bounds<Pixels>) {
+        let scale = self.state.scale_factor.get();
+        let dev_bounds = bounds.to_device_pixels(scale);
+        let rect = if self.state.is_popup_kind {
+            RECT {
+                left: dev_bounds.origin.x.0,
+                top: dev_bounds.origin.y.0,
+                right: dev_bounds.origin.x.0 + dev_bounds.size.width.0.max(1),
+                bottom: dev_bounds.origin.y.0 + dev_bounds.size.height.0.max(1),
+            }
+        } else {
+            calculate_window_rect(dev_bounds, &self.state.border_offset)
+        };
+        let width = (rect.right - rect.left).max(1);
+        let height = (rect.bottom - rect.top).max(1);
+        unsafe {
+            let _ = SetWindowPos(
+                self.0.hwnd,
+                None,
+                rect.left,
+                rect.top,
+                width,
+                height,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+            );
+        }
+        self.state.origin.set(bounds.origin);
+        self.state.logical_size.set(bounds.size);
+    }
+
+    fn set_no_activate(&self, no_activate: bool) {
+        self.state.no_activate.set(no_activate);
+        unsafe {
+            let style = GetWindowLongPtrW(self.0.hwnd, GWL_EXSTYLE);
+            let next = if no_activate {
+                style | WS_EX_NOACTIVATE.0 as isize
+            } else {
+                style & !(WS_EX_NOACTIVATE.0 as isize)
+            };
+            if next != style {
+                SetWindowLongPtrW(self.0.hwnd, GWL_EXSTYLE, next);
+            }
+        }
+    }
+
+    fn set_click_through(&self, click_through: bool) {
+        self.state.click_through.set(click_through);
+        unsafe {
+            let style = GetWindowLongPtrW(self.0.hwnd, GWL_EXSTYLE);
+            let next = if click_through {
+                style | WS_EX_TRANSPARENT.0 as isize
+            } else {
+                style & !(WS_EX_TRANSPARENT.0 as isize)
+            };
+            if next != style {
+                SetWindowLongPtrW(self.0.hwnd, GWL_EXSTYLE, next);
+            }
+        }
+    }
+
+    fn set_hit_area(&self, hit_area: Option<Bounds<Pixels>>) {
+        self.state.hit_area.set(hit_area);
+    }
+
+    fn release_surface(&self) {
+        if let Ok(mut renderer) = self.state.renderer.try_borrow_mut() {
+            renderer.release_surface();
+        }
     }
 
     fn gpu_specs(&self) -> Option<GpuSpecs> {

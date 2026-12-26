@@ -473,6 +473,50 @@ impl DirectXRenderer {
         self.present()
     }
 
+    pub(crate) fn release_surface(&mut self) {
+        if self.resources.is_none() {
+            return;
+        }
+        unsafe {
+            if let Some(devices) = &self.devices {
+                devices.device_context.OMSetRenderTargets(None, None);
+            }
+            self.resources.take();
+            if let Some(composition) = &self.direct_composition {
+                let _ = composition.clear_swap_chain();
+            }
+            if let Some(devices) = &self.devices {
+                devices.device_context.Flush();
+            }
+        }
+    }
+
+    fn ensure_resources(&mut self) -> Result<()> {
+        if self.resources.is_some() {
+            return Ok(());
+        }
+        let disable_direct_composition = self.direct_composition.is_none();
+        let devices = self.devices.as_ref().context("devices missing")?;
+        let resources = DirectXResources::new(
+            devices,
+            self.width.max(1),
+            self.height.max(1),
+            self.hwnd,
+            disable_direct_composition,
+        )
+        .context("Recreating DirectX resources after release_surface")?;
+        if let Some(composition) = &self.direct_composition {
+            composition.set_swap_chain(&resources.swap_chain)?;
+        }
+        unsafe {
+            devices
+                .device_context
+                .OMSetRenderTargets(Some(slice::from_ref(&resources.render_target_view)), None);
+        }
+        self.resources = Some(resources);
+        Ok(())
+    }
+
     /// Encodes a complete frame without presenting it. Window drawing and test readback share
     /// this path so batching, filters, and resource-retention behavior cannot diverge.
     fn render(
@@ -480,6 +524,7 @@ impl DirectXRenderer {
         scene: &Scene,
         background_appearance: WindowBackgroundAppearance,
     ) -> Result<()> {
+        self.ensure_resources()?;
         self.pre_draw(&match background_appearance {
             appearance if appearance.is_opaque() => [1.0f32; 4],
             _ => [0.0f32; 4],
@@ -796,6 +841,11 @@ impl DirectXRenderer {
     pub(crate) fn resize(&mut self, new_size: Size<DevicePixels>) -> Result<()> {
         let width = new_size.width.0.max(1) as u32;
         let height = new_size.height.0.max(1) as u32;
+        if self.resources.is_none() {
+            self.width = width;
+            self.height = height;
+            return self.ensure_resources();
+        }
         if self.width == width && self.height == height {
             return Ok(());
         }
@@ -1740,6 +1790,14 @@ impl DirectComposition {
         unsafe {
             self.comp_visual.SetContent(swap_chain)?;
             self.comp_target.SetRoot(&self.comp_visual)?;
+            self.comp_device.Commit()?;
+        }
+        Ok(())
+    }
+
+    pub fn clear_swap_chain(&self) -> Result<()> {
+        unsafe {
+            self.comp_visual.SetContent(None)?;
             self.comp_device.Commit()?;
         }
         Ok(())
