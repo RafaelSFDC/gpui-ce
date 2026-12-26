@@ -241,11 +241,18 @@ impl WindowsWindowInner {
             };
             let state = popup_win.state.anchored_popup.borrow().clone();
             if let Some(ps) = state {
+                let display = ps
+                    .parent_hwnd
+                    .map(|p| unsafe { MonitorFromWindow(p, MONITOR_DEFAULTTONEAREST) })
+                    .filter(|m| !m.is_invalid())
+                    .and_then(|m| WindowsDisplay::new(WindowsDisplay::display_id_for_monitor(m)))
+                    .unwrap_or_else(|| popup_win.state.display.get());
+                popup_win.state.display.set(display);
                 let (px_x, px_y, px_w, px_h) = compute_anchored_popup_rect(
                     ps.parent_hwnd,
                     &ps.opts,
                     ps.logical_size,
-                    popup_win.state.display.get(),
+                    display,
                 );
                 unsafe {
                     let _ = SetWindowPos(
@@ -322,6 +329,9 @@ impl WindowsWindowInner {
         let new_logical_size = device_size.to_pixels(scale_factor);
 
         self.state.logical_size.set(new_logical_size);
+        if let Some(ps) = self.state.anchored_popup.borrow_mut().as_mut() {
+            ps.logical_size = new_logical_size;
+        }
         if should_resize_renderer
             && let Err(e) = self.state.renderer.borrow_mut().resize(device_size)
         {

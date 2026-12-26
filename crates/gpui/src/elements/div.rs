@@ -981,6 +981,13 @@ pub trait InteractiveElement: Sized {
         self
     }
 
+    /// Marks this element and its entire subtree as inert, excluding it from hit-testing,
+    /// focus/tab-stop registration, and the accessibility tree.
+    fn inert(mut self, inert: bool) -> Self {
+        self.interactivity().inert = inert;
+        self
+    }
+
     /// Apply the given style when this element is disabled.
     /// Disabled styles take precedence over other interaction styles.
     fn disabled_style(mut self, style: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
@@ -1827,13 +1834,6 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     /// descendants, because a screen reader user would then reach a control it cannot see.
     fn aria_hidden(mut self) -> Self {
         self.interactivity().aria.hidden = true;
-        self
-    }
-
-    /// Marks this element and its entire subtree as inert, excluding it from hit-testing,
-    /// focus/tab-stop registration, and the accessibility tree.
-    fn inert(mut self, inert: bool) -> Self {
-        self.interactivity().inert = inert;
         self
     }
 
