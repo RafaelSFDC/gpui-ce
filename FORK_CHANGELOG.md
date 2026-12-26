@@ -27,3 +27,7 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 5. **Patch E — Extended `aria_*` attributes (`gpui`)**
    - `crates/gpui/src/element.rs`, `elements/div.rs`, `gpui.rs`, `window.rs`, `window/a11y.rs`:
      Added `aria_invalid`, `aria_live`, `aria_modal`, etc., and dangling relation tracking (cherry-picked from `6e2f96025d`, actively used by `shadcn-gpui` inputs/dialogs/toasts).
+
+6. **Patch F — Inbound OLE external drag modifiers & `DROPEFFECT` (`gpui`, `gpui_windows`)**
+   - `crates/gpui/src/external_drop.rs` (exported in `gpui.rs`): Cross-platform thread-local bridge for `ExternalDropEffect`, `ExternalDropAllowed`, `set_drop_effect`, `drop_allows`, and `dragged_with_right_button`.
+   - `crates/gpui_windows/src/window.rs`: `WindowsDragDropHandler_Impl` now dispatches `ModifiersChanged` from OLE `grfKeyState` before each `FileDropEvent`, exposes `allowed_effects` and `right_button`, and resolves `*pdweffect` from the app's answer (defaulting to `DROPEFFECT_COPY` masked by `allowed` when unanswered).

@@ -11,6 +11,8 @@ mod animated;
 /// Virtualizable monotonic clock for animations and transitions.
 pub mod animation_clock;
 mod app;
+/// Cross-platform coordination for inbound external OS drag-and-drop effects and modifiers.
+pub mod external_drop;
 pub mod app_borrow;
 
 mod arena;

@@ -1219,6 +1219,60 @@ impl WindowsDragDropHandler {
             self.0.state.callbacks.input.set(Some(func));
         }
     }
+
+    fn dispatch_drag_modifiers(&self, grfkeystate: MODIFIERKEYS_FLAGS) {
+        let modifiers = Modifiers {
+            control: (grfkeystate.0 & MK_CONTROL.0) != 0,
+            shift: (grfkeystate.0 & MK_SHIFT.0) != 0,
+            alt: (grfkeystate.0 & MK_ALT) != 0,
+            ..Default::default()
+        };
+        let capslock = self
+            .0
+            .state
+            .last_reported_capslock
+            .get()
+            .unwrap_or_default();
+        if self.0.state.last_reported_modifiers.get() != Some(modifiers) {
+            self.0.state.last_reported_modifiers.set(Some(modifiers));
+            self.handle_drag_drop(PlatformInput::ModifiersChanged(ModifiersChangedEvent {
+                modifiers,
+                capslock,
+            }));
+        }
+    }
+}
+
+fn allowed_from_dweffect(effect: DROPEFFECT) -> external_drop::ExternalDropAllowed {
+    external_drop::ExternalDropAllowed {
+        copy: (effect.0 & DROPEFFECT_COPY.0) != 0,
+        move_: (effect.0 & DROPEFFECT_MOVE.0) != 0,
+        link: (effect.0 & DROPEFFECT_LINK.0) != 0,
+    }
+}
+
+fn resolve_dweffect(
+    allowed: DROPEFFECT,
+    answer: Option<Option<external_drop::ExternalDropEffect>>,
+) -> DROPEFFECT {
+    let desired = match answer {
+        Some(None) => return DROPEFFECT_NONE,
+        Some(Some(external_drop::ExternalDropEffect::Copy)) => DROPEFFECT_COPY,
+        Some(Some(external_drop::ExternalDropEffect::Move)) => DROPEFFECT_MOVE,
+        Some(Some(external_drop::ExternalDropEffect::Link)) => DROPEFFECT_LINK,
+        None => DROPEFFECT_COPY,
+    };
+    if allowed.0 == 0 || (allowed.0 & desired.0) != 0 {
+        desired
+    } else if (allowed.0 & DROPEFFECT_COPY.0) != 0 {
+        DROPEFFECT_COPY
+    } else if (allowed.0 & DROPEFFECT_MOVE.0) != 0 {
+        DROPEFFECT_MOVE
+    } else if (allowed.0 & DROPEFFECT_LINK.0) != 0 {
+        DROPEFFECT_LINK
+    } else {
+        DROPEFFECT_NONE
+    }
 }
 
 #[allow(non_snake_case)]
@@ -1226,12 +1280,14 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
     fn DragEnter(
         &self,
         pdataobj: windows::core::Ref<IDataObject>,
-        _grfkeystate: MODIFIERKEYS_FLAGS,
+        grfkeystate: MODIFIERKEYS_FLAGS,
         pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         unsafe {
             let idata_obj = pdataobj.ok()?;
+            let allowed = *pdweffect;
+            let right_button = (grfkeystate.0 & MK_RBUTTON.0) != 0;
             let config = FORMATETC {
                 cfFormat: CF_HDROP.0,
                 ptd: std::ptr::null_mut() as _,
@@ -1241,11 +1297,12 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
             };
             let cursor_position = POINT { x: pt.x, y: pt.y };
             if idata_obj.QueryGetData(&config as _) == S_OK {
-                *pdweffect = DROPEFFECT_COPY;
                 let Some(mut idata) = idata_obj.GetData(&config as _).log_err() else {
+                    *pdweffect = DROPEFFECT_NONE;
                     return Ok(());
                 };
                 if idata.u.hGlobal.is_invalid() {
+                    *pdweffect = DROPEFFECT_NONE;
                     return Ok(());
                 }
                 let hdrop = HDROP(idata.u.hGlobal.0);
@@ -1261,6 +1318,11 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
                     .ok()
                     .log_err();
                 let scale_factor = self.0.state.scale_factor.get();
+                self.dispatch_drag_modifiers(grfkeystate);
+                external_drop::begin_external_drag_dispatch(
+                    allowed_from_dweffect(allowed),
+                    right_button,
+                );
                 let input = PlatformInput::FileDrop(FileDropEvent::Entered {
                     position: logical_point(
                         cursor_position.x as f32,
@@ -1270,6 +1332,8 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
                     paths: ExternalPaths(paths),
                 });
                 self.handle_drag_drop(input);
+                let answer = external_drop::finish_external_drag_dispatch();
+                *pdweffect = resolve_dweffect(allowed, answer);
             } else {
                 *pdweffect = DROPEFFECT_NONE;
             }
@@ -1283,22 +1347,25 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
 
     fn DragOver(
         &self,
-        _grfkeystate: MODIFIERKEYS_FLAGS,
+        grfkeystate: MODIFIERKEYS_FLAGS,
         pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         let mut cursor_position = POINT { x: pt.x, y: pt.y };
+        let allowed = unsafe { *pdweffect };
+        let right_button =
+            (grfkeystate.0 & MK_RBUTTON.0) != 0 || external_drop::dragged_with_right_button();
         unsafe {
-            *pdweffect = DROPEFFECT_COPY;
-            self.0
-                .drop_target_helper
-                .DragOver(&cursor_position, *pdweffect)
-                .log_err();
             ScreenToClient(self.0.hwnd, &mut cursor_position)
                 .ok()
                 .log_err();
         }
         let scale_factor = self.0.state.scale_factor.get();
+        self.dispatch_drag_modifiers(grfkeystate);
+        external_drop::begin_external_drag_dispatch(
+            allowed_from_dweffect(allowed),
+            right_button,
+        );
         let input = PlatformInput::FileDrop(FileDropEvent::Pending {
             position: logical_point(
                 cursor_position.x as f32,
@@ -1307,11 +1374,20 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
             ),
         });
         self.handle_drag_drop(input);
+        let answer = external_drop::finish_external_drag_dispatch();
+        unsafe {
+            *pdweffect = resolve_dweffect(allowed, answer);
+            self.0
+                .drop_target_helper
+                .DragOver(&cursor_position, *pdweffect)
+                .log_err();
+        }
 
         Ok(())
     }
 
     fn DragLeave(&self) -> windows::core::Result<()> {
+        external_drop::clear_external_drag();
         unsafe {
             self.0.drop_target_helper.DragLeave().log_err();
         }
@@ -1324,23 +1400,26 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
     fn Drop(
         &self,
         pdataobj: windows::core::Ref<IDataObject>,
-        _grfkeystate: MODIFIERKEYS_FLAGS,
+        grfkeystate: MODIFIERKEYS_FLAGS,
         pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         let idata_obj = pdataobj.ok()?;
         let mut cursor_position = POINT { x: pt.x, y: pt.y };
+        let allowed = unsafe { *pdweffect };
+        let right_button =
+            (grfkeystate.0 & MK_RBUTTON.0) != 0 || external_drop::dragged_with_right_button();
         unsafe {
-            *pdweffect = DROPEFFECT_COPY;
-            self.0
-                .drop_target_helper
-                .Drop(idata_obj, &cursor_position, *pdweffect)
-                .log_err();
             ScreenToClient(self.0.hwnd, &mut cursor_position)
                 .ok()
                 .log_err();
         }
         let scale_factor = self.0.state.scale_factor.get();
+        self.dispatch_drag_modifiers(grfkeystate);
+        external_drop::begin_external_drag_dispatch(
+            allowed_from_dweffect(allowed),
+            right_button,
+        );
         let input = PlatformInput::FileDrop(FileDropEvent::Submit {
             position: logical_point(
                 cursor_position.x as f32,
@@ -1349,6 +1428,15 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
             ),
         });
         self.handle_drag_drop(input);
+        let answer = external_drop::finish_external_drag_dispatch();
+        external_drop::clear_external_drag();
+        unsafe {
+            *pdweffect = resolve_dweffect(allowed, answer);
+            self.0
+                .drop_target_helper
+                .Drop(idata_obj, &cursor_position, *pdweffect)
+                .log_err();
+        }
 
         Ok(())
     }
