@@ -24,7 +24,7 @@ use windows::{
         Graphics::Gdi::*,
         Security::Credentials::*,
         System::{Com::*, LibraryLoader::*, Ole::*, Power::*, SystemInformation::*},
-        UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
+        UI::{HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
     },
     core::*,
 };
@@ -109,6 +109,10 @@ impl WindowsPlatformState {
 impl WindowsPlatform {
     pub fn new(headless: bool) -> Result<Self> {
         unsafe {
+            if !headless {
+                // Best-effort: fails harmlessly when the host app already declared awareness.
+                let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            }
             OleInitialize(None).context("unable to initialize Windows OLE")?;
         }
 
@@ -238,6 +242,7 @@ impl WindowsPlatform {
             directx_devices: self.inner.state.directx_devices.borrow().clone().unwrap(),
             invalidate_devices: self.invalidate_devices.clone(),
             draw_coordinator: self.inner.state.draw_coordinator.clone(),
+            parent_hwnd: None,
         }
     }
 
@@ -568,7 +573,18 @@ impl Platform for WindowsPlatform {
         handle: AnyWindowHandle,
         options: WindowParams,
     ) -> Result<Box<dyn PlatformWindow>> {
-        let window = WindowsWindow::new(handle, options, self.generate_creation_info())?;
+        let mut info = self.generate_creation_info();
+        if let WindowKind::AnchoredPopup(ref opts) = options.kind {
+            info.parent_hwnd = self
+                .raw_window_handles
+                .read()
+                .iter()
+                .find(|entry| {
+                    window_from_hwnd(entry.as_raw()).is_some_and(|w| w.handle == opts.parent)
+                })
+                .map(|entry| entry.as_raw());
+        }
+        let window = WindowsWindow::new(handle, options, info)?;
         let handle = window.get_raw_handle();
         self.raw_window_handles.write().push(handle.into());
 
@@ -1199,6 +1215,8 @@ pub(crate) struct WindowCreationInfo {
     pub(crate) invalidate_devices: Arc<AtomicBool>,
     /// Shared with [`WindowsPlatformState::draw_coordinator`] and every other window.
     pub(crate) draw_coordinator: Rc<DrawCoordinator>,
+    /// Optional parent `HWND` resolved for [`WindowKind::AnchoredPopup`].
+    pub(crate) parent_hwnd: Option<HWND>,
 }
 
 struct PlatformWindowCreateContext {

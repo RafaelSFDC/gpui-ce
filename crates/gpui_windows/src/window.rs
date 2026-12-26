@@ -418,11 +418,11 @@ impl WindowsWindow {
         params: WindowParams,
         creation_info: WindowCreationInfo,
     ) -> Result<Self> {
-        // Native popups are not implemented on Windows yet. Rejecting lets callers fall back to
-        // gpui's in-window popovers.
-        if let WindowKind::AnchoredPopup(_) = params.kind {
-            return Err(popup::PopupNotSupportedError.into());
-        }
+        let anchored_popup = if let WindowKind::AnchoredPopup(ref opts) = params.kind {
+            Some(opts.clone())
+        } else {
+            None
+        };
 
         let WindowCreationInfo {
             icon,
@@ -437,6 +437,7 @@ impl WindowsWindow {
             directx_devices,
             invalidate_devices,
             draw_coordinator,
+            parent_hwnd: resolved_parent_hwnd,
         } = creation_info;
         register_window_class(icon);
         let parent_hwnd = if params.kind == WindowKind::Dialog {
@@ -450,6 +451,11 @@ impl WindowsWindow {
                 };
                 Some(parent_window)
             }
+        } else if anchored_popup.is_some() {
+            resolved_parent_hwnd.or_else(|| {
+                let active = unsafe { GetActiveWindow() };
+                (!active.is_invalid()).then_some(active)
+            })
         } else {
             None
         };
@@ -467,7 +473,13 @@ impl WindowsWindow {
                 .unwrap_or(""),
         );
 
-        let (mut dwexstyle, dwstyle) = if params.kind == WindowKind::PopUp {
+        let (mut dwexstyle, dwstyle) = if let Some(ref opts) = anchored_popup {
+            let mut ex = WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
+            if !opts.grab {
+                ex |= WS_EX_NOACTIVATE;
+            }
+            (ex, WS_POPUP | WS_CLIPCHILDREN)
+        } else if params.kind == WindowKind::PopUp {
             (WS_EX_TOOLWINDOW | WS_EX_TOPMOST, WINDOW_STYLE(0x0))
         } else {
             let mut dwstyle = WS_SYSMENU;
@@ -551,23 +563,209 @@ impl WindowsWindow {
         set_non_rude_hwnd(hwnd, true);
         configure_dwm_dark_mode(hwnd, appearance);
         this.state.border_offset.update(hwnd)?;
-        let placement =
-            retrieve_window_placement(hwnd, display, params.bounds, &this.state.border_offset)?;
-        if params.show {
-            let mut placement = placement;
-            if !params.focus {
-                placement.showCmd = SW_SHOWNOACTIVATE.0 as u32;
+        if let Some(ref opts) = anchored_popup {
+            let (px_x, px_y, px_w, px_h) =
+                compute_anchored_popup_rect(parent_hwnd, opts, params.bounds.size, display);
+            unsafe {
+                SetWindowPos(
+                    hwnd,
+                    Some(HWND_TOPMOST),
+                    px_x,
+                    px_y,
+                    px_w,
+                    px_h,
+                    if opts.grab && params.focus {
+                        SWP_NOOWNERZORDER
+                    } else {
+                        SWP_NOACTIVATE | SWP_NOOWNERZORDER
+                    },
+                )?;
+                if params.show {
+                    let cmd = if opts.grab && params.focus {
+                        SW_SHOW
+                    } else {
+                        SW_SHOWNOACTIVATE
+                    };
+                    let _ = ShowWindow(hwnd, cmd);
+                }
             }
-            unsafe { SetWindowPlacement(hwnd, &placement)? };
         } else {
-            this.state.initial_placement.set(Some(WindowOpenStatus {
-                placement,
-                state: WindowOpenState::Windowed,
-            }));
+            let placement =
+                retrieve_window_placement(hwnd, display, params.bounds, &this.state.border_offset)?;
+            if params.show {
+                let mut placement = placement;
+                if !params.focus {
+                    placement.showCmd = SW_SHOWNOACTIVATE.0 as u32;
+                }
+                unsafe { SetWindowPlacement(hwnd, &placement)? };
+            } else {
+                this.state.initial_placement.set(Some(WindowOpenStatus {
+                    placement,
+                    state: WindowOpenState::Windowed,
+                }));
+            }
         }
 
         Ok(Self(this))
     }
+}
+
+fn compute_anchored_popup_rect(
+    parent_hwnd: Option<HWND>,
+    opts: &popup::PopupOptions,
+    logical_size: Size<Pixels>,
+    display: WindowsDisplay,
+) -> (i32, i32, i32, i32) {
+    use popup::{PopupAnchor, PopupConstraintAdjustment, PopupGravity};
+
+    let scale = parent_hwnd
+        .map(|h| {
+            let dpi = unsafe { GetDpiForWindow(h) };
+            if dpi > 0 { dpi as f32 / 96.0 } else { 1.0 }
+        })
+        .unwrap_or(1.0);
+
+    let (origin_x, origin_y) = match parent_hwnd {
+        Some(h) => {
+            let mut pt = POINT { x: 0, y: 0 };
+            let _ = unsafe { ClientToScreen(h, &mut pt) };
+            (pt.x, pt.y)
+        }
+        None => (0, 0),
+    };
+
+    let ax = origin_x as f32 + f32::from(opts.anchor_rect.origin.x) * scale;
+    let ay = origin_y as f32 + f32::from(opts.anchor_rect.origin.y) * scale;
+    let aw = f32::from(opts.anchor_rect.size.width) * scale;
+    let ah = f32::from(opts.anchor_rect.size.height) * scale;
+    let pw = (f32::from(logical_size.width) * scale).max(1.0);
+    let ph = (f32::from(logical_size.height) * scale).max(1.0);
+    let ox = f32::from(opts.offset.x) * scale;
+    let oy = f32::from(opts.offset.y) * scale;
+
+    let anchor_pt = |a: PopupAnchor| -> (f32, f32) {
+        match a {
+            PopupAnchor::Center => (ax + aw * 0.5, ay + ah * 0.5),
+            PopupAnchor::Top => (ax + aw * 0.5, ay),
+            PopupAnchor::Bottom => (ax + aw * 0.5, ay + ah),
+            PopupAnchor::Left => (ax, ay + ah * 0.5),
+            PopupAnchor::Right => (ax + aw, ay + ah * 0.5),
+            PopupAnchor::TopLeft => (ax, ay),
+            PopupAnchor::BottomLeft => (ax, ay + ah),
+            PopupAnchor::TopRight => (ax + aw, ay),
+            PopupAnchor::BottomRight => (ax + aw, ay + ah),
+        }
+    };
+
+    let apply_gravity = |pt: (f32, f32), g: PopupGravity| -> (f32, f32) {
+        match g {
+            PopupGravity::Center => (pt.0 - pw * 0.5, pt.1 - ph * 0.5),
+            PopupGravity::Top => (pt.0 - pw * 0.5, pt.1 - ph),
+            PopupGravity::Bottom => (pt.0 - pw * 0.5, pt.1),
+            PopupGravity::Left => (pt.0 - pw, pt.1 - ph * 0.5),
+            PopupGravity::Right => (pt.0, pt.1 - ph * 0.5),
+            PopupGravity::TopLeft => (pt.0 - pw, pt.1 - ph),
+            PopupGravity::BottomLeft => (pt.0 - pw, pt.1),
+            PopupGravity::TopRight => (pt.0, pt.1 - ph),
+            PopupGravity::BottomRight => (pt.0, pt.1),
+        }
+    };
+
+    let mut x = apply_gravity(anchor_pt(opts.anchor), opts.gravity).0 + ox;
+    let mut y = apply_gravity(anchor_pt(opts.anchor), opts.gravity).1 + oy;
+
+    let (min_x, min_y, max_x, max_y) = {
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let ok = unsafe { GetMonitorInfoW(display.handle, &mut info) }.as_bool();
+        if ok {
+            (
+                info.rcWork.left as f32,
+                info.rcWork.top as f32,
+                info.rcWork.right as f32,
+                info.rcWork.bottom as f32,
+            )
+        } else {
+            let vb = display.visible_bounds();
+            let s = display.scale_factor();
+            (
+                f32::from(vb.origin.x) * s,
+                f32::from(vb.origin.y) * s,
+                f32::from(vb.origin.x + vb.size.width) * s,
+                f32::from(vb.origin.y + vb.size.height) * s,
+            )
+        }
+    };
+
+    if opts.constraint_adjustment.contains(PopupConstraintAdjustment::FLIP_X)
+        && (x < min_x || x + pw > max_x)
+    {
+        let flipped_a = match opts.anchor {
+            PopupAnchor::Left => PopupAnchor::Right,
+            PopupAnchor::Right => PopupAnchor::Left,
+            PopupAnchor::TopLeft => PopupAnchor::TopRight,
+            PopupAnchor::TopRight => PopupAnchor::TopLeft,
+            PopupAnchor::BottomLeft => PopupAnchor::BottomRight,
+            PopupAnchor::BottomRight => PopupAnchor::BottomLeft,
+            other => other,
+        };
+        let flipped_g = match opts.gravity {
+            PopupGravity::Left => PopupGravity::Right,
+            PopupGravity::Right => PopupGravity::Left,
+            PopupGravity::TopLeft => PopupGravity::TopRight,
+            PopupGravity::TopRight => PopupGravity::TopLeft,
+            PopupGravity::BottomLeft => PopupGravity::BottomRight,
+            PopupGravity::BottomRight => PopupGravity::BottomLeft,
+            other => other,
+        };
+        let fx = apply_gravity(anchor_pt(flipped_a), flipped_g).0 - ox;
+        if fx >= min_x && fx + pw <= max_x {
+            x = fx;
+        }
+    }
+
+    if opts.constraint_adjustment.contains(PopupConstraintAdjustment::FLIP_Y)
+        && (y < min_y || y + ph > max_y)
+    {
+        let flipped_a = match opts.anchor {
+            PopupAnchor::Top => PopupAnchor::Bottom,
+            PopupAnchor::Bottom => PopupAnchor::Top,
+            PopupAnchor::TopLeft => PopupAnchor::BottomLeft,
+            PopupAnchor::BottomLeft => PopupAnchor::TopLeft,
+            PopupAnchor::TopRight => PopupAnchor::BottomRight,
+            PopupAnchor::BottomRight => PopupAnchor::TopRight,
+            other => other,
+        };
+        let flipped_g = match opts.gravity {
+            PopupGravity::Top => PopupGravity::Bottom,
+            PopupGravity::Bottom => PopupGravity::Top,
+            PopupGravity::TopLeft => PopupGravity::BottomLeft,
+            PopupGravity::BottomLeft => PopupGravity::TopLeft,
+            PopupGravity::TopRight => PopupGravity::BottomRight,
+            PopupGravity::BottomRight => PopupGravity::TopRight,
+            other => other,
+        };
+        let fy = apply_gravity(anchor_pt(flipped_a), flipped_g).1 - oy;
+        if fy >= min_y && fy + ph <= max_y {
+            y = fy;
+        }
+    }
+
+    if opts.constraint_adjustment.contains(PopupConstraintAdjustment::SLIDE_X) {
+        x = x.clamp(min_x, (max_x - pw).max(min_x));
+    }
+    if opts.constraint_adjustment.contains(PopupConstraintAdjustment::SLIDE_Y) {
+        y = y.clamp(min_y, (max_y - ph).max(min_y));
+    }
+
+    (
+        x.round() as i32,
+        y.round() as i32,
+        pw.round() as i32,
+        ph.round() as i32,
+    )
 }
 
 impl rwh::HasWindowHandle for WindowsWindow {
