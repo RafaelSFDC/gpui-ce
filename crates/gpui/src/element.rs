@@ -278,6 +278,12 @@ pub trait Element: 'static + IntoElement {
     /// See the [accessibility guide](crate::_documentation::guides::accessibility) for an overview.
     fn write_a11y_info(&self, _node: &mut accesskit::Node) {}
 
+    /// Optional ARIA ID-reference attributes (`aria-controls`, `aria-labelledby`, `aria-describedby`),
+    /// resolved to AccessKit [`accesskit::NodeId`]s when the frame's tree is finalized.
+    fn a11y_relations(&self) -> Option<crate::AriaRelations> {
+        None
+    }
+
     /// Add synthetic child nodes to an [`Element`]. The element must have an
     /// [`.id()`][Element::id]. It must also have a
     /// [`.role()`][Element::a11y_role] or return `true` from
@@ -722,6 +728,9 @@ impl<E: Element> Drawable<E> {
                             self.element.write_a11y_info(&mut node);
                             if hidden {
                                 node.set_hidden();
+                            }
+                            if let Some(rels) = self.element.a11y_relations() {
+                                window.a11y.record_relations(node_id, rels);
                             }
                             window.a11y.node_bounds.insert(node_id, bounds);
                             pushed_a11y_node = window.a11y.nodes.push(node_id, node);

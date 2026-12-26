@@ -23,3 +23,7 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 4. **Patch D — Ungated `render_to_image` & `GPUI_LOG_LEAKS_ONLY`**
    - `crates/gpui/src/platform.rs`, `window.rs`, `crates/gpui_windows/src/directx_renderer.rs`, `window.rs`: Makes `render_to_image` available to `debug-bridge` screenshot capture.
    - `crates/gpui/src/app/entity_map.rs`: Supports `GPUI_LOG_LEAKS_ONLY` env var to log leaked handles instead of panicking during shutdown tests.
+
+5. **Patch E — Extended `aria_*` attributes (`gpui`)**
+   - `crates/gpui/src/element.rs`, `elements/div.rs`, `gpui.rs`, `window.rs`, `window/a11y.rs`:
+     Added `aria_invalid`, `aria_live`, `aria_modal`, etc., and dangling relation tracking (cherry-picked from `6e2f96025d`, actively used by `shadcn-gpui` inputs/dialogs/toasts).

@@ -1997,6 +1997,48 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self
     }
 
+    /// Marks this element as read-only for assistive technology (`aria-readonly`).
+    fn aria_read_only(mut self, read_only: bool) -> Self {
+        self.interactivity().aria.read_only = Some(read_only);
+        self
+    }
+
+    /// Marks this form control as required for assistive technology (`aria-required`).
+    fn aria_required(mut self, required: bool) -> Self {
+        self.interactivity().aria.required = Some(required);
+        self
+    }
+
+    /// Marks this form control's validation state for assistive technology (`aria-invalid`).
+    fn aria_invalid(mut self, invalid: accesskit::Invalid) -> Self {
+        self.interactivity().aria.invalid = Some(invalid);
+        self
+    }
+
+    /// Indicates the availability and type of interactive popup triggered by this element (`aria-haspopup`).
+    fn aria_has_popup(mut self, has_popup: accesskit::HasPopup) -> Self {
+        self.interactivity().aria.has_popup = Some(has_popup);
+        self
+    }
+
+    /// Associates this element with another element's `aria_id` (`aria-controls`).
+    fn aria_controls(mut self, target_id: impl Into<SharedString>) -> Self {
+        self.interactivity().aria.controls = Some(target_id.into());
+        self
+    }
+
+    /// Names this element using another element's `aria_id` (`aria-labelledby`).
+    fn aria_labelled_by(mut self, target_id: impl Into<SharedString>) -> Self {
+        self.interactivity().aria.labelled_by = Some(target_id.into());
+        self
+    }
+
+    /// Describes this element using another element's `aria_id` (`aria-describedby`).
+    fn aria_described_by(mut self, target_id: impl Into<SharedString>) -> Self {
+        self.interactivity().aria.described_by = Some(target_id.into());
+        self
+    }
+
     /// Runs `listener` when assistive technology requests `action` on this element.
     ///
     /// The listener receives the action data the client sent, if any, along with the window and the app. Use it to let a
@@ -2736,6 +2778,19 @@ impl Element for Div {
         self.interactivity.write_a11y_info(node);
     }
 
+    fn a11y_relations(&self) -> Option<AriaRelations> {
+        let a = &self.interactivity.aria;
+        if a.controls.is_some() || a.labelled_by.is_some() || a.described_by.is_some() {
+            Some(AriaRelations {
+                controls: a.controls.clone(),
+                labelled_by: a.labelled_by.clone(),
+                described_by: a.described_by.clone(),
+            })
+        } else {
+            None
+        }
+    }
+
     fn a11y_synthetic_children(
         &mut self,
         _prepaint: &mut Self::PrepaintState,
@@ -3066,6 +3121,13 @@ pub(crate) struct AriaProperties {
     pub(crate) column_count: Option<usize>,
     pub(crate) modal: Option<bool>,
     pub(crate) live: Option<accesskit::Live>,
+    pub(crate) read_only: Option<bool>,
+    pub(crate) required: Option<bool>,
+    pub(crate) invalid: Option<accesskit::Invalid>,
+    pub(crate) has_popup: Option<accesskit::HasPopup>,
+    pub(crate) controls: Option<SharedString>,
+    pub(crate) labelled_by: Option<SharedString>,
+    pub(crate) described_by: Option<SharedString>,
     pub(crate) live_atomic: Option<bool>,
 }
 
@@ -4756,6 +4818,26 @@ impl Interactivity {
                 node.clear_live_atomic();
             }
         }
+        if let Some(read_only) = self.aria.read_only {
+            if read_only {
+                node.set_read_only();
+            } else {
+                node.clear_read_only();
+            }
+        }
+        if let Some(required) = self.aria.required {
+            if required {
+                node.set_required();
+            } else {
+                node.clear_required();
+            }
+        }
+        if let Some(invalid) = self.aria.invalid {
+            node.set_invalid(invalid);
+        }
+        if let Some(has_popup) = self.aria.has_popup {
+            node.set_has_popup(has_popup);
+        }
         if self.tracked_focus_handle.is_some() || self.focusable {
             node.add_action(accesskit::Action::Focus);
         }
@@ -4772,6 +4854,17 @@ impl Interactivity {
             node.add_action(*action);
         }
     }
+}
+
+/// Unresolved ARIA ID-reference attributes recorded on an element during prepaint.
+#[derive(Clone, Debug, Default)]
+pub struct AriaRelations {
+    /// Target `aria_id` for `aria-controls`.
+    pub controls: Option<SharedString>,
+    /// Target `aria_id` for `aria-labelledby`.
+    pub labelled_by: Option<SharedString>,
+    /// Target `aria_id` for `aria-describedby`.
+    pub described_by: Option<SharedString>,
 }
 
 /// The state that an element with an [`ElementId`] keeps between frames, such as its focus handle and scroll offset.
@@ -5232,6 +5325,10 @@ where
 
     fn write_a11y_info(&self, node: &mut accesskit::Node) {
         self.element.write_a11y_info(node);
+    }
+
+    fn a11y_relations(&self) -> Option<AriaRelations> {
+        self.element.a11y_relations()
     }
 
     fn a11y_synthetic_children(
