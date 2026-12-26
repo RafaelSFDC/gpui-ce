@@ -1297,7 +1297,6 @@ enum InputModality {
     Touch,
 }
 
-/// Holds the state for a specific window.
 /// Typed debug provenance for an accessibility node captured during prepaint.
 #[derive(Clone, Debug, Default)]
 pub struct A11yNodeDebugInfo {
@@ -1311,6 +1310,7 @@ pub struct A11yNodeDebugInfo {
     pub source_location: Option<&'static core::panic::Location<'static>>,
 }
 
+/// Holds the state for a specific window.
 pub struct Window {
     pub(crate) handle: AnyWindowHandle,
     pub(crate) invalidator: WindowInvalidator,
@@ -5569,9 +5569,7 @@ impl Window {
         self.invalidator.debug_assert_prepaint();
 
         let content_mask = if self.inert_depth > 0 {
-            ContentMask {
-                bounds: Bounds::default(),
-            }
+            ContentMask::default()
         } else {
             self.content_mask()
         };

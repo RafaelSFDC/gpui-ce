@@ -87,7 +87,7 @@ pub struct WindowsWindowState {
     pub(crate) no_activate: Cell<bool>,
     pub(crate) click_through: Cell<bool>,
     pub(crate) hit_area: Cell<Option<Bounds<Pixels>>>,
-    pub(crate) is_popup_kind: bool,
+    pub(crate) is_popup_kind: Cell<bool>,
     pub(crate) anchored_popup: RefCell<Option<AnchoredPopupState>>,
     pub(crate) child_popups: RefCell<Vec<HWND>>,
     fullscreen: Cell<Option<StyleAndBounds>>,
@@ -97,7 +97,7 @@ pub struct WindowsWindowState {
 }
 
 pub(crate) struct WindowsWindowInner {
-    hwnd: HWND,
+    pub(crate) hwnd: HWND,
     drop_target_helper: IDropTargetHelper,
     pub(crate) state: WindowsWindowState,
     system_settings: WindowsSystemSettings,
@@ -199,7 +199,7 @@ impl WindowsWindowState {
             no_activate: Cell::new(false),
             click_through: Cell::new(false),
             hit_area: Cell::new(None),
-            is_popup_kind: false,
+            is_popup_kind: Cell::new(false),
             anchored_popup: RefCell::new(None),
             child_popups: RefCell::new(Vec::new()),
             direct_manipulation,
@@ -583,11 +583,11 @@ impl WindowsWindow {
         configure_dwm_dark_mode(hwnd, appearance);
         this.state.border_offset.update(hwnd)?;
         if params.kind == WindowKind::PopUp {
-            this.state.is_popup_kind = true;
+            this.state.is_popup_kind.set(true);
         }
         if let Some(ref opts) = anchored_popup {
             this.state.no_activate.set(!opts.grab);
-            this.state.is_popup_kind = true;
+            this.state.is_popup_kind.set(true);
             *this.state.anchored_popup.borrow_mut() = Some(AnchoredPopupState {
                 parent_hwnd,
                 opts: opts.clone(),
@@ -1213,7 +1213,7 @@ impl PlatformWindow for WindowsWindow {
                     unsafe {
                         ShowWindowAsync(hwnd, SW_HIDE).ok().log_err();
                     }
-                    if this.state.is_popup_kind {
+                    if this.state.is_popup_kind.get() {
                         if let Ok(mut renderer) = this.state.renderer.try_borrow_mut() {
                             renderer.release_surface();
                         }
@@ -1372,7 +1372,7 @@ impl PlatformWindow for WindowsWindow {
     fn set_bounds(&self, bounds: Bounds<Pixels>) {
         let scale = self.state.scale_factor.get();
         let dev_bounds = bounds.to_device_pixels(scale);
-        let rect = if self.state.is_popup_kind {
+        let rect = if self.state.is_popup_kind.get() {
             RECT {
                 left: dev_bounds.origin.x.0,
                 top: dev_bounds.origin.y.0,
