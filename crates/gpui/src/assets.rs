@@ -349,6 +349,9 @@ impl RenderImage {
     /// Returns `None` if `bgra_pixels.len()` does not equal `width * height * 4`
     /// or if the multiplication overflows.
     pub fn from_bgra(width: u32, height: u32, bgra_pixels: Vec<u8>) -> Option<Self> {
+        if width == 0 || height == 0 {
+            return None;
+        }
         let buffer = image::ImageBuffer::<image::Rgba<u8>, Vec<u8>>::from_raw(
             width,
             height,
@@ -359,9 +362,12 @@ impl RenderImage {
 
     /// Creates a single-frame image from packed RGBA pixel bytes, converting to BGRA.
     ///
-    /// Returns `None` if `rgba_pixels.len()` does not equal `width * height * 4`
-    /// or if the multiplication overflows.
+    /// Returns `None` if `width` or `height` is zero, if `rgba_pixels.len()` does not equal
+    /// `width * height * 4`, or if the multiplication overflows.
     pub fn from_rgba(width: u32, height: u32, mut rgba_pixels: Vec<u8>) -> Option<Self> {
+        if width == 0 || height == 0 {
+            return None;
+        }
         let expected_len = width.checked_mul(height)?.checked_mul(4)? as usize;
         if rgba_pixels.len() != expected_len {
             return None;
@@ -572,6 +578,8 @@ mod tests {
 
     #[test]
     fn render_image_from_raw_rejects_mismatched_length() {
+        assert!(RenderImage::from_bgra(0, 0, vec![]).is_none());
+        assert!(RenderImage::from_rgba(0, 0, vec![]).is_none());
         assert!(RenderImage::from_bgra(2, 2, vec![0; 4]).is_none());
         assert!(RenderImage::from_rgba(2, 2, vec![0; 4]).is_none());
         assert!(RenderImage::from_rgba(u32::MAX, 2, vec![]).is_none());
