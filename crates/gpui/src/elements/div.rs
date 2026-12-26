@@ -3544,6 +3544,33 @@ impl Interactivity {
                         .insert(debug_selector.clone(), bounds);
                 }
 
+                #[cfg(any(feature = "test-support", test))]
+                if window.is_a11y_active()
+                    && let Some(gid) = global_id
+                {
+                    let background = style.background.as_ref().and_then(|fill| match fill {
+                        crate::Fill::Color(c) => c.as_solid(),
+                    });
+                    let border_color = style.border_color.as_ref().and_then(|c| c.as_solid());
+                    let text_color = style.text.color;
+                    let font_size_px = style
+                        .text
+                        .font_size
+                        .map(|fs| f32::from(fs.to_pixels(window.rem_size())))
+                        .unwrap_or(0.0);
+                    let opacity = style.opacity.unwrap_or(1.0);
+                    window.a11y.node_styles.insert(
+                        gid.accesskit_node_id(),
+                        crate::ResolvedNodeStyle {
+                            background,
+                            text_color,
+                            border_color,
+                            opacity,
+                            font_size_px,
+                        },
+                    );
+                }
+
                 self.paint_hover_group_handler(window, cx);
 
                 if style.visibility == Visibility::Hidden {

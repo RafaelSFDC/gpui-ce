@@ -53,6 +53,49 @@ pub(crate) struct NodeCreator {
     pub source_location: Option<&'static core::panic::Location<'static>>,
 }
 
+/// Public provenance snapshot for an accessibility node in test/debug builds.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Default, Debug)]
+pub struct A11yNodeDebugInfo {
+    /// Whether the node was synthesized via `Element::a11y_synthetic_children`.
+    pub synthetic: bool,
+    /// The type name of the `Render` view that created the node.
+    pub view: Option<&'static str>,
+    /// The leaf `ElementId` of the creating element.
+    pub element_id: Option<String>,
+    /// Source location where the creating element was constructed.
+    pub source_location: Option<&'static core::panic::Location<'static>>,
+}
+
+/// Resolved paint style snapshot recorded for accessibility contrast checks.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ResolvedNodeStyle {
+    /// Solid background color if set on the element.
+    pub background: Option<crate::Hsla>,
+    /// Foreground text color if set on the element.
+    pub text_color: Option<crate::Hsla>,
+    /// Border color if set on the element.
+    pub border_color: Option<crate::Hsla>,
+    /// Element opacity (`0.0..=1.0`).
+    pub opacity: f32,
+    /// Resolved font size in logical pixels (`0.0` if unset).
+    pub font_size_px: f32,
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl Default for ResolvedNodeStyle {
+    fn default() -> Self {
+        Self {
+            background: None,
+            text_color: None,
+            border_color: None,
+            opacity: 1.0,
+            font_size_px: 0.0,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct A11yDebug {
     last_tree_update: Option<TreeUpdate>,
@@ -68,6 +111,8 @@ pub(crate) struct A11yDebug {
     last_node_bounds: FxHashMap<NodeId, Bounds<Pixels>>,
     #[cfg(debug_assertions)]
     last_node_info: FxHashMap<NodeId, NodeDebugInfo>,
+    #[cfg(any(test, feature = "test-support"))]
+    last_node_styles: FxHashMap<NodeId, ResolvedNodeStyle>,
 }
 
 impl A11yDebug {
@@ -133,6 +178,34 @@ impl A11yDebug {
     #[cfg(debug_assertions)]
     pub(crate) fn capture_node_info(&mut self, node_info: &FxHashMap<NodeId, NodeDebugInfo>) {
         self.last_node_info = node_info.clone();
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn capture_node_styles(&mut self, styles: &FxHashMap<NodeId, ResolvedNodeStyle>) {
+        self.last_node_styles = styles.clone();
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn node_style(&self, id: NodeId) -> Option<ResolvedNodeStyle> {
+        self.last_node_styles.get(&id).copied()
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn node_debug_info(&self, id: NodeId) -> Option<A11yNodeDebugInfo> {
+        #[cfg(debug_assertions)]
+        {
+            self.last_node_info.get(&id).map(|info| A11yNodeDebugInfo {
+                synthetic: info.synthetic,
+                view: info.view,
+                element_id: info.element_id.clone(),
+                source_location: info.source_location,
+            })
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = id;
+            None
+        }
     }
 
     /// Serialize the last tree update to a readable JSON string. Node ids are

@@ -257,6 +257,13 @@ impl<E: IntoElement + 'static> Element for SpringAnimationElement<E> {
         window.with_element_state(global_id.unwrap(), |state, window| {
             // Use the executor clock so spring progression is deterministic in
             // tests and remains consistent with scheduled animation work.
+            #[cfg(any(test, feature = "test-support"))]
+            let now = if crate::animation_clock::is_paused() {
+                crate::animation_clock::now()
+            } else {
+                cx.background_executor().now()
+            };
+            #[cfg(not(any(test, feature = "test-support")))]
             let now = cx.background_executor().now();
             let initial = self.initial.unwrap_or(self.target);
             let mut state = state.unwrap_or_else(|| SpringElementState {
@@ -389,6 +396,13 @@ impl<E: IntoElement + 'static> Element for AnimationElement<E> {
         cx: &mut App,
     ) -> (crate::LayoutId, Self::RequestLayoutState) {
         window.with_element_state(global_id.unwrap(), |state, window| {
+            #[cfg(any(test, feature = "test-support"))]
+            let now = if crate::animation_clock::is_paused() {
+                crate::animation_clock::now()
+            } else {
+                cx.background_executor().now()
+            };
+            #[cfg(not(any(test, feature = "test-support")))]
             let now = cx.background_executor().now();
             let mut state = state.unwrap_or_else(|| AnimationState {
                 start: now,

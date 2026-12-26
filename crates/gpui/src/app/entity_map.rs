@@ -1358,6 +1358,10 @@ impl Drop for LeakDetector {
                 }
             }
         }
+        if std::env::var_os("GPUI_LOG_LEAKS_ONLY").is_some() {
+            log::warn!("Exited with leaked handles (logged only):\n{out}");
+            return;
+        }
         panic!("Exited with leaked handles:\n{out}");
     }
 }

@@ -108,7 +108,7 @@ impl<T: Lerp + Clone + PartialEq + 'static> Transition<T> {
     fn sample(&self, cx: &mut App) -> Ref<'_, TransitionCache<T>> {
         if self.cache.borrow().value.is_none() {
             let mut state = self.state.as_mut(cx);
-            let sample = state.sample(Instant::now());
+            let sample = state.sample(crate::animation_clock::now());
 
             *self.cache.borrow_mut() = TransitionCache {
                 value: Some(sample.value),
@@ -160,7 +160,7 @@ impl<T: Lerp + Clone + PartialEq + 'static> Transition<T> {
             return self.cache.borrow().progress.get();
         }
 
-        self.state.read(cx).progress_at(Instant::now()).get()
+        self.state.read(cx).progress_at(crate::animation_clock::now()).get()
     }
 
     /// Updates the goal value for the transition.
@@ -186,9 +186,9 @@ impl<T: Lerp + Clone + PartialEq + 'static> Transition<T> {
             let mut value = state.value().clone();
             update(&mut value, cx);
             was_updated = if self.continuous {
-                state.set(value, &self.motion, Instant::now())
+                state.set(value, &self.motion, crate::animation_clock::now())
             } else {
-                state.restart(value, &self.motion, Instant::now())
+                state.restart(value, &self.motion, crate::animation_clock::now())
             };
         });
 

@@ -717,7 +717,6 @@ impl DirectXRenderer {
         Ok(())
     }
 
-    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn render_to_image(
         &mut self,
         scene: &Scene,

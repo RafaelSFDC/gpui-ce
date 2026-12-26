@@ -572,7 +572,7 @@ mod tests {
     }
 
     fn size_transition_after(transitions: StyleTransitions, elapsed: Duration) -> (bool, Style) {
-        let started_at = Instant::now();
+        let started_at = crate::animation_clock::now();
         let mut state = StyleTransitionState::default();
         let mut style = Style {
             size: size(length(10.0), length(10.0)),
@@ -594,7 +594,7 @@ mod tests {
 
     #[test]
     fn alternating_style_motion_keeps_its_origin_after_completion() {
-        let started_at = Instant::now();
+        let started_at = crate::animation_clock::now();
         let motion = Motion::new(Duration::from_secs(1))
             .with_delay(Duration::from_millis(500))
             .iterations(2)
@@ -666,7 +666,7 @@ mod tests {
 
     #[test]
     fn required_completion_uses_motion_progress_not_value_equality() {
-        let started_at = Instant::now();
+        let started_at = crate::animation_clock::now();
         let motion: AnyMotion = Motion::new(Duration::from_secs(1)).into();
         let mut state = None;
         let mut value = EndpointBiased(10.0);
@@ -765,7 +765,7 @@ mod tests {
 
     #[test]
     fn optional_completion_uses_motion_progress_not_value_equality() {
-        let started_at = Instant::now();
+        let started_at = crate::animation_clock::now();
         let motion: AnyMotion = Motion::new(Duration::from_secs(1)).into();
         let mut state = None;
         let mut value = Some(EndpointBiased(10.0));
@@ -844,7 +844,7 @@ mod tests {
 
     #[test]
     fn optional_some_completion_and_retarget_use_the_authored_endpoint() {
-        let started_at = Instant::now();
+        let started_at = crate::animation_clock::now();
         let motion: AnyMotion = Motion::new(Duration::from_secs(1)).into();
         let mut state = None;
         let mut value = Some(EndpointBiased(10.0));
@@ -890,7 +890,7 @@ mod tests {
 
     #[test]
     fn alternating_auto_size_and_inset_keep_resolved_origins() {
-        let started_at = Instant::now();
+        let started_at = crate::animation_clock::now();
         let motion = Motion::new(Duration::from_secs(1))
             .iterations(2)
             .alternate();
@@ -957,7 +957,7 @@ mod tests {
             .flex_grow(config)
             .opacity(Motion::spring(config).with_epsilon(0.01));
         let context = StyleTransitionContext::new(None, px(16.0));
-        let started_at = Instant::now();
+        let started_at = crate::animation_clock::now();
         let mut state = StyleTransitionState::default();
         let mut style = Style::default();
 
@@ -995,7 +995,7 @@ mod tests {
 
     #[test]
     fn style_transitions_follow_a_complete_lifecycle() {
-        let started_at = Instant::now();
+        let started_at = crate::animation_clock::now();
         let duration = Duration::from_secs(1);
         let transitions = StyleTransitions::new()
             .flex_grow(duration)
@@ -1070,7 +1070,7 @@ mod tests {
 
     #[test]
     fn solid_ring_color_transitions_survive_background_storage() {
-        let started_at = Instant::now();
+        let started_at = crate::animation_clock::now();
         let duration = Duration::from_secs(1);
         let transitions = StyleTransitions::new().ring_color(duration);
         let context = StyleTransitionContext::new(None, px(16.0));
@@ -1136,7 +1136,7 @@ mod tests {
             }
         }
 
-        let started_at = Instant::now();
+        let started_at = crate::animation_clock::now();
         let duration = Duration::from_secs(1);
         let layout_context = StyleTransitionContext::new(None, px(16.0));
         let prepaint_context = StyleTransitionContext::new(
@@ -1203,7 +1203,7 @@ mod tests {
 
     #[test]
     fn auto_size_transitions_use_stable_prepaint_bounds() {
-        let started_at = Instant::now();
+        let started_at = crate::animation_clock::now();
         let duration = Duration::from_secs(1);
         let transitions = StyleTransitions::new().w(duration);
         let layout_context = StyleTransitionContext::new(None, px(16.0));
@@ -1318,7 +1318,7 @@ mod tests {
         assert!(!in_progress);
         assert_eq!(style.size, size(length(20.0), length(20.0)));
 
-        let started_at = Instant::now();
+        let started_at = crate::animation_clock::now();
         let mut state = StyleTransitionState::default();
         let transitions = StyleTransitions::new()
             .opacity(Duration::from_secs(1))

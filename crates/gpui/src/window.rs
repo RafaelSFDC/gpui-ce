@@ -2788,7 +2788,6 @@ impl Window {
     /// Renders the current frame's scene to a texture and returns the pixel data as an RGBA image.
     /// This does not present the frame to screen - useful for visual testing where we want
     /// to capture what would be rendered without displaying it or requiring the window to be visible.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn render_to_image(&self) -> anyhow::Result<image::RgbaImage> {
         self.platform_window
             .render_to_image(&self.rendered_frame.scene)
@@ -7244,6 +7243,22 @@ impl Window {
     /// Window-space bounds, in logical pixels, of a node in the last built tree.
     pub fn a11y_node_bounds(&self, node: accesskit::NodeId) -> Option<Bounds<Pixels>> {
         self.a11y.last_node_bounds(node)
+    }
+
+    /// Provenance metadata recorded for a node in the last built accessibility tree.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn a11y_node_debug_info(
+        &self,
+        node: accesskit::NodeId,
+    ) -> Option<crate::A11yNodeDebugInfo> {
+        self.a11y.last_node_debug_info(node)
+    }
+
+    /// Resolved paint style snapshot recorded for a node in the last built
+    /// accessibility tree (used for WCAG contrast checks).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn a11y_node_style(&self, node: accesskit::NodeId) -> Option<crate::ResolvedNodeStyle> {
+        self.a11y.last_node_style(node)
     }
 
     /// How many accessibility trees this window has built; zero before the
