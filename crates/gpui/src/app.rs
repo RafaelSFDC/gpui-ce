@@ -3586,6 +3586,11 @@ impl AppContextGlobal for App {
         self.iter_globals(TypeId::of::<T>())
     }
 
+    /// Appends `entity` to the global list stored under `id`.
+    ///
+    /// Warning: for singleton globals read via `try_read_global` / `try_mut_global` (which read
+    /// index `0`), calling this twice for the same `TypeId` leaves the old entity at index `0`.
+    /// Prefer [`App::replace_global_entity`] or [`AppContextGlobal::emplace_global_by_type`].
     fn insert_global(&mut self, id: impl AnyHash, entity: AnyEntity) {
         self.global_entry_mut(GenericId::new(id))
             .or_default()
@@ -3663,6 +3668,25 @@ impl App {
         let entity = self.iter_globals::<T>(TypeId::of::<T>()).next()?;
         self.notify(entity.entity_id());
         Some(entity.as_mut(self))
+    }
+
+    /// Like [`Self::try_mut_global`], but does **not** notify observers or trigger global repaints.
+    ///
+    /// Useful for per-window registries or frame-local caches where mutating one window's slot
+    /// must not invalidate every other open window.
+    #[track_caller]
+    pub fn try_mut_global_quiet<T: 'static>(&mut self) -> Option<GpuiBorrow<'_, T>> {
+        let entity = self.iter_globals::<T>(TypeId::of::<T>()).next()?;
+        Some(entity.as_mut(self))
+    }
+
+    /// Safely replaces any existing singleton global stored under `TypeId::of::<T>()` with `entity`.
+    ///
+    /// Unlike `insert_global` (which appends to a `Vec` while `try_read_global` always reads index `0`),
+    /// this replaces the stored list so no stale entry remains at index `0` and no old entity is leaked.
+    pub fn replace_global_entity<T: 'static>(&mut self, entity: Entity<T>) {
+        self.globals_by_id
+            .insert(GenericId::new(TypeId::of::<T>()), vec![entity.into_any()]);
     }
 
     /// Returns an asset stored as a global entity at the provided path.
