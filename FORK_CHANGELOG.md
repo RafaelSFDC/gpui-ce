@@ -60,3 +60,6 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 
 12. **Patch L — Ignore Ambient OS Hover in `GPUI_FORCE_WARP=1` (`gpui_windows`)**
     - `crates/gpui_windows/src/events.rs`: Skips ambient OS `WM_MOUSEMOVE` / `WM_NCMOUSEMOVE` events when `GPUI_FORCE_WARP=1` so `PrintWindow` pixel determinism is immune to where the host cursor is parked (synthetic `POST /click` / `POST /act` events remain unaffected).
+
+13. **Patch M — Lightweight `inspect` Feature Split (`gpui`)**
+    - `crates/gpui/Cargo.toml`: Added `inspect = []` and made `test-support` imply `inspect`. Moved lightweight runtime inspection hooks (`animation_clock`, `a11y_node_debug_info`, `a11y_node_style`, `a11y_node_layout`, `hit_test_point`, `hitbox_a11y_nodes`) from `feature = "test-support"` to `feature = "inspect"` so `debug-bridge` no longer drags `proptest`, `leak-detection`, or the test harness into downstream builds.

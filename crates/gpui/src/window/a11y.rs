@@ -153,9 +153,9 @@ pub(crate) struct A11y {
     pub(crate) nodes: A11yNodeBuilder,
     pub(crate) focus_ids: FxHashMap<NodeId, FocusId>,
     pub(crate) node_bounds: FxHashMap<NodeId, Bounds<Pixels>>,
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub(crate) node_styles: FxHashMap<NodeId, debug::ResolvedNodeStyle>,
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub(crate) node_layouts: FxHashMap<NodeId, debug::ResolvedNodeLayout>,
     pub(crate) action_listeners: FxHashMap<NodeId, Vec<(Action, A11yActionListener)>>,
     pub(crate) pending_relations: Vec<(NodeId, crate::AriaRelations)>,
@@ -189,9 +189,9 @@ impl A11y {
             nodes: A11yNodeBuilder::new(),
             focus_ids: FxHashMap::default(),
             node_bounds: FxHashMap::default(),
-            #[cfg(any(test, feature = "test-support"))]
+            #[cfg(any(test, feature = "inspect"))]
             node_styles: FxHashMap::default(),
-            #[cfg(any(test, feature = "test-support"))]
+            #[cfg(any(test, feature = "inspect"))]
             node_layouts: FxHashMap::default(),
             action_listeners: FxHashMap::default(),
             pending_relations: Vec::new(),
@@ -305,9 +305,9 @@ impl A11y {
     pub(crate) fn begin_frame(&mut self) {
         self.focus_ids.clear();
         self.node_bounds.clear();
-        #[cfg(any(test, feature = "test-support"))]
+        #[cfg(any(test, feature = "inspect"))]
         self.node_styles.clear();
-        #[cfg(any(test, feature = "test-support"))]
+        #[cfg(any(test, feature = "inspect"))]
         self.node_layouts.clear();
         self.action_listeners.clear();
         self.pending_relations.clear();
@@ -370,24 +370,24 @@ impl A11y {
         );
         #[cfg(debug_assertions)]
         self.debug.capture_node_info(&self.nodes.node_info);
-        #[cfg(any(test, feature = "test-support"))]
+        #[cfg(any(test, feature = "inspect"))]
         self.debug.capture_node_styles(&self.node_styles);
-        #[cfg(any(test, feature = "test-support"))]
+        #[cfg(any(test, feature = "inspect"))]
         self.debug.capture_node_layouts(&self.node_layouts);
         update
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub(crate) fn last_node_debug_info(&self, id: NodeId) -> Option<debug::A11yNodeDebugInfo> {
         self.debug.node_debug_info(id)
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub(crate) fn last_node_style(&self, id: NodeId) -> Option<debug::ResolvedNodeStyle> {
         self.debug.node_style(id)
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub(crate) fn last_node_layout(&self, id: NodeId) -> Option<debug::ResolvedNodeLayout> {
         self.debug.node_layout(id)
     }

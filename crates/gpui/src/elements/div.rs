@@ -3606,7 +3606,7 @@ impl Interactivity {
                         .insert(debug_selector.clone(), bounds);
                 }
 
-                #[cfg(any(feature = "test-support", test))]
+                #[cfg(any(feature = "inspect", test))]
                 if window.is_a11y_active()
                     && let Some(gid) = global_id
                 {

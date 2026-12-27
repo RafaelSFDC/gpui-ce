@@ -54,7 +54,7 @@ pub(crate) struct NodeCreator {
 }
 
 /// Public provenance snapshot for an accessibility node in test/debug builds.
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "inspect"))]
 #[derive(Clone, Default, Debug)]
 pub struct A11yNodeDebugInfo {
     /// Whether the node was synthesized via `Element::a11y_synthetic_children`.
@@ -68,7 +68,7 @@ pub struct A11yNodeDebugInfo {
 }
 
 /// Resolved paint style snapshot recorded for accessibility contrast checks.
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "inspect"))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ResolvedNodeStyle {
     /// Solid background color if set on the element.
@@ -83,7 +83,7 @@ pub struct ResolvedNodeStyle {
     pub font_size_px: f32,
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "inspect"))]
 impl Default for ResolvedNodeStyle {
     fn default() -> Self {
         Self {
@@ -98,7 +98,7 @@ impl Default for ResolvedNodeStyle {
 
 /// Resolved layout and hitbox summary recorded for an accessibility node in
 /// test/debug-bridge builds (`GET /why` and occlusion diagnostics).
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "inspect"))]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ResolvedNodeLayout {
     /// CSS display mode (`"block"`, `"flex"`, `"grid"`, `"inline"`, `"inline-flex"`, `"none"`).
@@ -141,9 +141,9 @@ pub(crate) struct A11yDebug {
     last_node_bounds: FxHashMap<NodeId, Bounds<Pixels>>,
     #[cfg(debug_assertions)]
     last_node_info: FxHashMap<NodeId, NodeDebugInfo>,
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     last_node_styles: FxHashMap<NodeId, ResolvedNodeStyle>,
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     last_node_layouts: FxHashMap<NodeId, ResolvedNodeLayout>,
 }
 
@@ -212,27 +212,27 @@ impl A11yDebug {
         self.last_node_info = node_info.clone();
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub(crate) fn capture_node_styles(&mut self, styles: &FxHashMap<NodeId, ResolvedNodeStyle>) {
         self.last_node_styles = styles.clone();
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub(crate) fn node_style(&self, id: NodeId) -> Option<ResolvedNodeStyle> {
         self.last_node_styles.get(&id).copied()
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub(crate) fn capture_node_layouts(&mut self, layouts: &FxHashMap<NodeId, ResolvedNodeLayout>) {
         self.last_node_layouts = layouts.clone();
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub(crate) fn node_layout(&self, id: NodeId) -> Option<ResolvedNodeLayout> {
         self.last_node_layouts.get(&id).cloned()
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub(crate) fn node_debug_info(&self, id: NodeId) -> Option<A11yNodeDebugInfo> {
         #[cfg(debug_assertions)]
         {

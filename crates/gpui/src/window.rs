@@ -917,7 +917,7 @@ pub struct WindowSettlement {
 }
 
 /// Result of a read-only point hit-test against the last rendered frame's hitbox stack.
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "inspect"))]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HitTestPointResult {
     /// Front-most hovered hitbox ID at the tested point, if any.
@@ -949,7 +949,7 @@ impl HitboxId {
 
 impl HitboxId {
     /// Returns the raw numeric identifier for this hitbox.
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub fn as_u64(self) -> u64 {
         self.0
     }
@@ -1190,7 +1190,7 @@ pub(crate) struct Frame {
     cursor_styles: Vec<CursorStyleRequest>,
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) debug_bounds: FxHashMap<String, Bounds<Pixels>>,
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub(crate) hitbox_a11y_nodes: FxHashMap<HitboxId, accesskit::NodeId>,
     #[cfg(any(feature = "inspector", debug_assertions))]
     pub(crate) next_inspector_instance_ids: FxHashMap<Rc<crate::InspectorElementPath>, usize>,
@@ -1241,7 +1241,7 @@ impl Frame {
 
             #[cfg(any(test, feature = "test-support"))]
             debug_bounds: FxHashMap::default(),
-            #[cfg(any(test, feature = "test-support"))]
+            #[cfg(any(test, feature = "inspect"))]
             hitbox_a11y_nodes: FxHashMap::default(),
 
             #[cfg(any(feature = "inspector", debug_assertions))]
@@ -1270,10 +1270,9 @@ impl Frame {
         self.focus = None;
 
         #[cfg(any(test, feature = "test-support"))]
-        {
-            self.debug_bounds.clear();
-            self.hitbox_a11y_nodes.clear();
-        }
+        self.debug_bounds.clear();
+        #[cfg(any(test, feature = "inspect"))]
+        self.hitbox_a11y_nodes.clear();
 
         #[cfg(any(feature = "inspector", debug_assertions))]
         {
@@ -7396,7 +7395,7 @@ impl Window {
     }
 
     /// Provenance metadata recorded for a node in the last built accessibility tree.
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub fn a11y_node_debug_info(
         &self,
         node: accesskit::NodeId,
@@ -7406,14 +7405,14 @@ impl Window {
 
     /// Resolved paint style snapshot recorded for a node in the last built
     /// accessibility tree (used for WCAG contrast checks).
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub fn a11y_node_style(&self, node: accesskit::NodeId) -> Option<crate::ResolvedNodeStyle> {
         self.a11y.last_node_style(node)
     }
 
     /// Resolved layout and hitbox summary recorded for a node in the last built
     /// accessibility tree (used for `GET /why` and occlusion diagnostics).
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub fn a11y_node_layout(&self, node: accesskit::NodeId) -> Option<crate::ResolvedNodeLayout> {
         self.a11y.last_node_layout(node)
     }
@@ -7421,7 +7420,7 @@ impl Window {
     /// Performs a read-only hit-test against the last rendered frame's hitbox
     /// stack at `position`, returning the hovered hitbox chain and any blocking
     /// hitbox/accessibility node above hitboxes behind it.
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(any(test, feature = "inspect"))]
     pub fn hit_test_point(&self, position: Point<Pixels>) -> HitTestPointResult {
         let test = self.rendered_frame.hit_test(position);
         let hovered: Vec<HitboxId> = test.iter_hovered().copied().collect();

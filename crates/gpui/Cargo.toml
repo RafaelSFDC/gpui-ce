@@ -29,7 +29,11 @@ default = [
 # texture surfaces.
 custom-gpu = []
 wgpu-surfaces = []
+# Lightweight runtime inspection hooks (a11y debug info, layout/style snapshots,
+# hit_test_point, virtual animation clock) without pulling in the test harness.
+inspect = []
 test-support = [
+  "inspect",
   "leak-detection",
   "collections/test-support",
   "scheduler/test-support",

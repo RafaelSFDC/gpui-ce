@@ -10,13 +10,13 @@
 pub use scheduler::Instant;
 
 /// Returns the current monotonic instant for animations and transitions.
-#[cfg(not(any(test, feature = "test-support")))]
+#[cfg(not(any(test, feature = "inspect")))]
 #[inline(always)]
 pub fn now() -> Instant {
     Instant::now()
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "inspect"))]
 mod virtual_clock {
     use super::Instant;
     use parking_lot::Mutex;
@@ -95,5 +95,5 @@ mod virtual_clock {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "inspect"))]
 pub use virtual_clock::{advance, elapsed_virtual_ms, is_paused, now, pause, resume};

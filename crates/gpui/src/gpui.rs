@@ -183,10 +183,10 @@ pub use text_system::*;
 pub use transition::*;
 pub use util::{FutureExt, TextRangeExt, Timeout};
 pub use view::*;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "inspect"))]
 pub use window::HitTestPointResult;
 pub use window::WindowSettlement;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "inspect"))]
 pub use window::a11y::debug::{A11yNodeDebugInfo, ResolvedNodeLayout, ResolvedNodeStyle};
 pub use window::*;
 
