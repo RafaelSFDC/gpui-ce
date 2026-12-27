@@ -1427,6 +1427,10 @@ pub struct Window {
     /// The hitbox that has captured the pointer, if any.
     /// While captured, mouse events route to this hitbox regardless of hit testing.
     captured_hitbox: Option<HitboxId>,
+    /// The mouse button associated with the active pointer capture, if known.
+    captured_button: Option<MouseButton>,
+    /// Most recent mouse button seen on `PlatformInput::MouseDown`.
+    last_mouse_down_button: Option<MouseButton>,
     #[cfg(any(feature = "inspector", debug_assertions))]
     inspector: Option<Entity<Inspector>>,
     #[cfg(feature = "profiler")]
@@ -2181,6 +2185,8 @@ impl Window {
             client_inset: None,
             image_cache_stack: Vec::new(),
             captured_hitbox: None,
+            captured_button: None,
+            last_mouse_down_button: None,
             #[cfg(any(feature = "inspector", debug_assertions))]
             inspector: None,
             #[cfg(feature = "profiler")]
@@ -3214,14 +3220,23 @@ impl Window {
     /// regardless of actual hit testing. This enables drag operations that continue
     /// even when the pointer moves outside the element's bounds.
     ///
-    /// The capture is automatically released on mouse up.
+    /// The capture is automatically released on matching mouse up.
     pub fn capture_pointer(&mut self, hitbox_id: HitboxId) {
         self.captured_hitbox = Some(hitbox_id);
+        self.captured_button = self.last_mouse_down_button;
+    }
+
+    /// Captures the pointer for the given hitbox and mouse button.
+    /// Only releasing `button` (or calling [`Self::release_pointer`]) clears the capture.
+    pub fn capture_pointer_for_button(&mut self, hitbox_id: HitboxId, button: MouseButton) {
+        self.captured_hitbox = Some(hitbox_id);
+        self.captured_button = Some(button);
     }
 
     /// Releases any active pointer capture.
     pub fn release_pointer(&mut self) {
         self.captured_hitbox = None;
+        self.captured_button = None;
     }
 
     /// Returns the hitbox that has captured the pointer, if any.
@@ -6016,6 +6031,7 @@ impl Window {
             PlatformInput::MouseDown(mouse_down) => {
                 self.mouse_position = mouse_down.position;
                 self.modifiers = mouse_down.modifiers;
+                self.last_mouse_down_button = Some(mouse_down.button);
                 PlatformInput::MouseDown(mouse_down)
             }
             PlatformInput::MouseUp(mouse_up) => {
@@ -6378,17 +6394,24 @@ impl Window {
                 // If this was a mouse move event, redraw the window so that the
                 // active drag can follow the mouse cursor.
                 self.refresh();
-            } else if event.is::<MouseUpEvent>() {
-                // If this was a mouse up event, cancel the active drag and redraw
-                // the window.
+            } else if event
+                .downcast_ref::<MouseUpEvent>()
+                .is_some_and(|e| e.button == MouseButton::Left)
+            {
+                // Internal drags start only on MouseButton::Left (`div.rs`), so only
+                // releasing Left should end the active drag (WPT pointerevents).
                 cx.active_drag = None;
                 self.refresh();
             }
         }
 
-        // Auto-release pointer capture on mouse up
-        if event.is::<MouseUpEvent>() && self.captured_hitbox.is_some() {
+        // Auto-release pointer capture on matching mouse up
+        if let Some(mouse_up) = event.downcast_ref::<MouseUpEvent>()
+            && self.captured_hitbox.is_some()
+            && self.captured_button.is_none_or(|b| b == mouse_up.button)
+        {
             self.captured_hitbox = None;
+            self.captured_button = None;
         }
         if event.is::<MouseMoveEvent>()
             || event.is::<crate::MouseExitEvent>()

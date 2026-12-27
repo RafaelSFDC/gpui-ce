@@ -13,12 +13,12 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
    - `crates/gpui_windows/src/window.rs`: `GPUI_FORCE_SCALE_FACTOR=<f32>` overrides initial DPI scale factor.
 
 2. **Patch B — Virtualizable Animation Clock (`gpui`)**
-   - `crates/gpui/src/animation_clock.rs`: Zero-cost `Instant::now()` outside `test`/`test-support`; pause/advance/resume virtual clock under `test`/`test-support`.
+   - `crates/gpui/src/animation_clock.rs`: Zero-cost `Instant::now()` outside `test`/`inspect` (implied by `test-support`); pause/advance/resume virtual clock under `test`/`inspect` (see Patch M).
    - Wired through `style_transitions.rs`, `transition.rs`, `elements/animation.rs`, and exported in `gpui.rs`.
 
 3. **Patch C — Public Semantic Debug Info & Resolved Style (`gpui`)**
    - `crates/gpui/src/window/a11y/debug.rs`, `window/a11y.rs`, `elements/div.rs`, `window.rs`, `gpui.rs`:
-     Exposes `A11yNodeDebugInfo`, `ResolvedNodeStyle`, `Window::a11y_node_debug_info`, and `Window::a11y_node_style` under `#[cfg(any(test, feature = "test-support"))]`.
+     Exposes `A11yNodeDebugInfo`, `ResolvedNodeStyle`, `Window::a11y_node_debug_info`, and `Window::a11y_node_style` under `#[cfg(any(test, feature = "inspect"))]` (implied by `test-support`, see Patch M).
 
 4. **Patch D — Ungated `render_to_image` & `GPUI_LOG_LEAKS_ONLY`**
    - `crates/gpui/src/platform.rs`, `window.rs`, `crates/gpui_windows/src/directx_renderer.rs`, `window.rs`: Makes `render_to_image` available to `debug-bridge` screenshot capture.
@@ -48,7 +48,7 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 
 9. **Patch I — Agent Observability & Settlement Hooks (`gpui`)**
    - `crates/gpui/src/window/a11y/debug.rs`, `window/a11y.rs`, `elements/div.rs`, `window.rs`, `gpui.rs`:
-     Added `ResolvedNodeLayout`, `Window::a11y_node_layout`, `HitboxId::as_u64`, `Frame::hitbox_a11y_nodes`, `HitTestPointResult`, and `Window::hit_test_point` under `#[cfg(any(test, feature = "test-support"))]`.
+     Added `ResolvedNodeLayout`, `Window::a11y_node_layout`, `HitboxId::as_u64`, `Frame::hitbox_a11y_nodes`, `HitTestPointResult`, and `Window::hit_test_point` under `#[cfg(any(test, feature = "inspect"))]` (implied by `test-support`, see Patch M).
    - `crates/gpui/src/window.rs`, `gpui.rs`:
      Added `WindowSettlement`, `Window::settlement`, and `Window::is_settled` for deterministic frame quiescence waits.
 
@@ -63,3 +63,9 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 
 13. **Patch M — Lightweight `inspect` Feature Split (`gpui`)**
     - `crates/gpui/Cargo.toml`: Added `inspect = []` and made `test-support` imply `inspect`. Moved lightweight runtime inspection hooks (`animation_clock`, `a11y_node_debug_info`, `a11y_node_style`, `a11y_node_layout`, `hit_test_point`, `hitbox_a11y_nodes`) from `feature = "test-support"` to `feature = "inspect"` so `debug-bridge` no longer drags `proptest`, `leak-detection`, or the test harness into downstream builds.
+
+14. **Patch N — Only `MouseButton::Left` Release Ends Active Drag (`gpui`)**
+    - `crates/gpui/src/window.rs` & `crates/gpui/src/elements/div.rs`: `active_drag` starts exclusively on `MouseButton::Left` (`elements/div.rs`), so both `window.rs` (`active_drag` clearing) and `div.rs` (`drop_listeners` dispatch) now require `event.button == MouseButton::Left`. Releasing `Right`/`Middle` mid-drag no longer prematurely cancels or drops the drag (WPT `pointerevents`).
+
+15. **Patch O — Button-Aware `captured_hitbox` Auto-Release (`gpui`)**
+    - `crates/gpui/src/window.rs`: Track `captured_button` and `last_mouse_down_button` alongside `captured_hitbox`, add `capture_pointer_for_button`, and clear `captured_hitbox` on `MouseUpEvent` only when `captured_button.is_none_or(|b| b == mouse_up.button)`. Releasing an unrelated mouse button (e.g. `Right` during a `Left` drag/slider capture) no longer prematurely drops pointer capture.

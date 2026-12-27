@@ -4091,7 +4091,7 @@ impl Interactivity {
             let hitbox = hitbox.clone();
             window.on_mouse_event({
                 move |evt: &MouseUpEvent, phase, window, cx| {
-                    if disabled {
+                    if disabled || evt.button != MouseButton::Left {
                         return;
                     }
 
