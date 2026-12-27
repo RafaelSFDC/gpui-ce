@@ -626,6 +626,16 @@ impl PlatformWindow for WindowsWindow {
         self.state.is_maximized()
     }
 
+    fn window_decorations(&self) -> Decorations {
+        if self.0.hide_title_bar {
+            Decorations::Client {
+                tiling: Tiling::default(),
+            }
+        } else {
+            Decorations::Server
+        }
+    }
+
     fn window_bounds(&self) -> WindowBounds {
         self.state.window_bounds()
     }
@@ -1499,10 +1509,7 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
         }
         let scale_factor = self.0.state.scale_factor.get();
         self.dispatch_drag_modifiers(grfkeystate);
-        external_drop::begin_external_drag_dispatch(
-            allowed_from_dweffect(allowed),
-            right_button,
-        );
+        external_drop::begin_external_drag_dispatch(allowed_from_dweffect(allowed), right_button);
         let input = PlatformInput::FileDrop(FileDropEvent::Pending {
             position: logical_point(
                 cursor_position.x as f32,
@@ -1553,10 +1560,7 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
         }
         let scale_factor = self.0.state.scale_factor.get();
         self.dispatch_drag_modifiers(grfkeystate);
-        external_drop::begin_external_drag_dispatch(
-            allowed_from_dweffect(allowed),
-            right_button,
-        );
+        external_drop::begin_external_drag_dispatch(allowed_from_dweffect(allowed), right_button);
         let input = PlatformInput::FileDrop(FileDropEvent::Submit {
             position: logical_point(
                 cursor_position.x as f32,

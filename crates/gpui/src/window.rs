@@ -901,6 +901,37 @@ pub enum WindowControlArea {
     Min,
 }
 
+/// Snapshot of a window's frame settlement state for deterministic waits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowSettlement {
+    /// `true` when the window has no dirty flag, dirty views, or queued next-frame callbacks.
+    pub settled: bool,
+    /// Whether the window invalidator is currently marked dirty.
+    pub dirty: bool,
+    /// Number of views currently marked dirty.
+    pub dirty_views: usize,
+    /// Number of callbacks queued via `Window::on_next_frame`.
+    pub pending_next_frame_callbacks: usize,
+    /// Current accessibility tree frame counter.
+    pub frame_number: u64,
+}
+
+/// Result of a read-only point hit-test against the last rendered frame's hitbox stack.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HitTestPointResult {
+    /// Front-most hovered hitbox ID at the tested point, if any.
+    pub top_hitbox_id: Option<u64>,
+    /// All hovered hitbox IDs in front-to-back order up to any mouse-blocking hitbox.
+    pub hovered_hitbox_ids: Vec<u64>,
+    /// The blocking hitbox ID if the last hovered hitbox blocks mouse events behind it.
+    pub blocking_hitbox_id: Option<u64>,
+    /// Accessibility node mapped to `top_hitbox_id`, if recorded.
+    pub top_a11y_node: Option<accesskit::NodeId>,
+    /// Accessibility node mapped to `blocking_hitbox_id`, if recorded.
+    pub blocking_a11y_node: Option<accesskit::NodeId>,
+}
+
 /// An identifier for a [Hitbox] which also includes [HitboxBehavior].
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
 pub struct HitboxId(u64);
@@ -917,6 +948,12 @@ impl HitboxId {
 }
 
 impl HitboxId {
+    /// Returns the raw numeric identifier for this hitbox.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn as_u64(self) -> u64 {
+        self.0
+    }
+
     /// Checks if the hitbox with this ID is currently hovered. Returns `false` during keyboard
     /// input modality so that keyboard navigation suppresses hover highlights. Except when handling
     /// `ScrollWheelEvent`, this is typically what you want when determining whether to handle mouse
@@ -1153,6 +1190,8 @@ pub(crate) struct Frame {
     cursor_styles: Vec<CursorStyleRequest>,
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) debug_bounds: FxHashMap<String, Bounds<Pixels>>,
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) hitbox_a11y_nodes: FxHashMap<HitboxId, accesskit::NodeId>,
     #[cfg(any(feature = "inspector", debug_assertions))]
     pub(crate) next_inspector_instance_ids: FxHashMap<Rc<crate::InspectorElementPath>, usize>,
     #[cfg(any(feature = "inspector", debug_assertions))]
@@ -1202,6 +1241,8 @@ impl Frame {
 
             #[cfg(any(test, feature = "test-support"))]
             debug_bounds: FxHashMap::default(),
+            #[cfg(any(test, feature = "test-support"))]
+            hitbox_a11y_nodes: FxHashMap::default(),
 
             #[cfg(any(feature = "inspector", debug_assertions))]
             next_inspector_instance_ids: FxHashMap::default(),
@@ -1231,6 +1272,7 @@ impl Frame {
         #[cfg(any(test, feature = "test-support"))]
         {
             self.debug_bounds.clear();
+            self.hitbox_a11y_nodes.clear();
         }
 
         #[cfg(any(feature = "inspector", debug_assertions))]
@@ -7367,6 +7409,59 @@ impl Window {
     #[cfg(any(test, feature = "test-support"))]
     pub fn a11y_node_style(&self, node: accesskit::NodeId) -> Option<crate::ResolvedNodeStyle> {
         self.a11y.last_node_style(node)
+    }
+
+    /// Resolved layout and hitbox summary recorded for a node in the last built
+    /// accessibility tree (used for `GET /why` and occlusion diagnostics).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn a11y_node_layout(&self, node: accesskit::NodeId) -> Option<crate::ResolvedNodeLayout> {
+        self.a11y.last_node_layout(node)
+    }
+
+    /// Performs a read-only hit-test against the last rendered frame's hitbox
+    /// stack at `position`, returning the hovered hitbox chain and any blocking
+    /// hitbox/accessibility node above hitboxes behind it.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn hit_test_point(&self, position: Point<Pixels>) -> HitTestPointResult {
+        let test = self.rendered_frame.hit_test(position);
+        let hovered: Vec<HitboxId> = test.iter_hovered().copied().collect();
+        let top_hb = hovered.first().copied();
+        let blocking_hb = hovered.last().copied().filter(|id| {
+            self.rendered_frame
+                .hitboxes
+                .iter()
+                .any(|hb| hb.id == *id && hb.behavior.blocks_mouse())
+        });
+        let map_node = |hb: Option<HitboxId>| {
+            hb.and_then(|id| self.rendered_frame.hitbox_a11y_nodes.get(&id).copied())
+        };
+        HitTestPointResult {
+            top_hitbox_id: top_hb.map(HitboxId::as_u64),
+            hovered_hitbox_ids: hovered.iter().copied().map(HitboxId::as_u64).collect(),
+            blocking_hitbox_id: blocking_hb.map(HitboxId::as_u64),
+            top_a11y_node: map_node(top_hb),
+            blocking_a11y_node: map_node(blocking_hb),
+        }
+    }
+
+    /// Reports whether this window currently has no pending dirty state, dirty
+    /// views, or queued next-frame callbacks.
+    pub fn settlement(&self) -> WindowSettlement {
+        let dirty = self.invalidator.is_dirty();
+        let dirty_views = self.dirty_views.len();
+        let pending_next_frame_callbacks = self.next_frame_callbacks.borrow().len();
+        WindowSettlement {
+            settled: !dirty && dirty_views == 0 && pending_next_frame_callbacks == 0,
+            dirty,
+            dirty_views,
+            pending_next_frame_callbacks,
+            frame_number: self.a11y.frame_number(),
+        }
+    }
+
+    /// Returns `true` when [`Self::settlement`] reports no pending work.
+    pub fn is_settled(&self) -> bool {
+        self.settlement().settled
     }
 
     /// How many accessibility trees this window has built; zero before the

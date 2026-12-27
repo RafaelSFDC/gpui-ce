@@ -1,5 +1,5 @@
 #[cfg(feature = "profiler")]
-use hdrhistogram::Histogram;
+pub use hdrhistogram::Histogram;
 use itertools::Itertools;
 use scheduler::{Instant, SpawnTime};
 #[cfg(feature = "profiler")]

@@ -45,3 +45,18 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 8. **Patch H — Wave 5 Polish (`gpui`)**
    - `crates/gpui/src/elements/uniform_list.rs`: Added `UniformListScrollHandle::{offset, max_offset, base_handle}` and cleared stale `last_item_size` when `item_count == 0`.
    - `crates/gpui/src/external_drop.rs`: Documented all public variants/fields/methods to eliminate the remaining `missing_docs` warnings.
+
+9. **Patch I — Agent Observability & Settlement Hooks (`gpui`)**
+   - `crates/gpui/src/window/a11y/debug.rs`, `window/a11y.rs`, `elements/div.rs`, `window.rs`, `gpui.rs`:
+     Added `ResolvedNodeLayout`, `Window::a11y_node_layout`, `HitboxId::as_u64`, `Frame::hitbox_a11y_nodes`, `HitTestPointResult`, and `Window::hit_test_point` under `#[cfg(any(test, feature = "test-support"))]`.
+   - `crates/gpui/src/window.rs`, `gpui.rs`:
+     Added `WindowSettlement`, `Window::settlement`, and `Window::is_settled` for deterministic frame quiescence waits.
+
+10. **Patch J — Accurate `window_decorations()` on Windows (`gpui_windows`)**
+    - `crates/gpui_windows/src/window.rs`: Overrode `PlatformWindow::window_decorations()` to return `Decorations::Client { tiling: Tiling::default() }` when `self.hide_title_bar` is true (instead of falling back to the default `Decorations::Server`).
+
+11. **Patch K — Real Clip-Rect `visible_bounds` on `ResolvedNodeLayout` (`gpui`)**
+    - `crates/gpui/src/window/a11y/debug.rs`, `crates/gpui/src/elements/div.rs`: Recorded `visible_bounds: Option<Bounds<Pixels>>` by intersecting element bounds with `window.content_mask().bounds` during prepaint so semantic audits see true scroll/clip visibility even through un-roled `div().overflow_x_scroll()` containers.
+
+12. **Patch L — Ignore Ambient OS Hover in `GPUI_FORCE_WARP=1` (`gpui_windows`)**
+    - `crates/gpui_windows/src/events.rs`: Skips ambient OS `WM_MOUSEMOVE` / `WM_NCMOUSEMOVE` events when `GPUI_FORCE_WARP=1` so `PrintWindow` pixel determinism is immune to where the host cursor is parked (synthetic `POST /click` / `POST /act` events remain unaffected).

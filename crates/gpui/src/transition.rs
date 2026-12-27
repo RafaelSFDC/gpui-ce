@@ -160,7 +160,10 @@ impl<T: Lerp + Clone + PartialEq + 'static> Transition<T> {
             return self.cache.borrow().progress.get();
         }
 
-        self.state.read(cx).progress_at(crate::animation_clock::now()).get()
+        self.state
+            .read(cx)
+            .progress_at(crate::animation_clock::now())
+            .get()
     }
 
     /// Updates the goal value for the transition.

@@ -155,6 +155,8 @@ pub(crate) struct A11y {
     pub(crate) node_bounds: FxHashMap<NodeId, Bounds<Pixels>>,
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) node_styles: FxHashMap<NodeId, debug::ResolvedNodeStyle>,
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) node_layouts: FxHashMap<NodeId, debug::ResolvedNodeLayout>,
     pub(crate) action_listeners: FxHashMap<NodeId, Vec<(Action, A11yActionListener)>>,
     pub(crate) pending_relations: Vec<(NodeId, crate::AriaRelations)>,
     pub(crate) last_dangling_relations: Vec<(NodeId, &'static str, SharedString)>,
@@ -189,6 +191,8 @@ impl A11y {
             node_bounds: FxHashMap::default(),
             #[cfg(any(test, feature = "test-support"))]
             node_styles: FxHashMap::default(),
+            #[cfg(any(test, feature = "test-support"))]
+            node_layouts: FxHashMap::default(),
             action_listeners: FxHashMap::default(),
             pending_relations: Vec::new(),
             last_dangling_relations: Vec::new(),
@@ -303,6 +307,8 @@ impl A11y {
         self.node_bounds.clear();
         #[cfg(any(test, feature = "test-support"))]
         self.node_styles.clear();
+        #[cfg(any(test, feature = "test-support"))]
+        self.node_layouts.clear();
         self.action_listeners.clear();
         self.pending_relations.clear();
         self.nodes.begin_frame(self.window_title.as_ref());
@@ -332,21 +338,24 @@ impl A11y {
                     if let Some(&tid) = author_to_node.get(target_aid.as_ref()) {
                         update.nodes[idx].1.set_controls(vec![tid]);
                     } else {
-                        self.last_dangling_relations.push((src_id, "aria-controls", target_aid));
+                        self.last_dangling_relations
+                            .push((src_id, "aria-controls", target_aid));
                     }
                 }
                 if let Some(target_aid) = rels.labelled_by {
                     if let Some(&tid) = author_to_node.get(target_aid.as_ref()) {
                         update.nodes[idx].1.set_labelled_by(vec![tid]);
                     } else {
-                        self.last_dangling_relations.push((src_id, "aria-labelledby", target_aid));
+                        self.last_dangling_relations
+                            .push((src_id, "aria-labelledby", target_aid));
                     }
                 }
                 if let Some(target_aid) = rels.described_by {
                     if let Some(&tid) = author_to_node.get(target_aid.as_ref()) {
                         update.nodes[idx].1.set_described_by(vec![tid]);
                     } else {
-                        self.last_dangling_relations.push((src_id, "aria-describedby", target_aid));
+                        self.last_dangling_relations
+                            .push((src_id, "aria-describedby", target_aid));
                     }
                 }
             }
@@ -363,6 +372,8 @@ impl A11y {
         self.debug.capture_node_info(&self.nodes.node_info);
         #[cfg(any(test, feature = "test-support"))]
         self.debug.capture_node_styles(&self.node_styles);
+        #[cfg(any(test, feature = "test-support"))]
+        self.debug.capture_node_layouts(&self.node_layouts);
         update
     }
 
@@ -374,6 +385,11 @@ impl A11y {
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn last_node_style(&self, id: NodeId) -> Option<debug::ResolvedNodeStyle> {
         self.debug.node_style(id)
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn last_node_layout(&self, id: NodeId) -> Option<debug::ResolvedNodeLayout> {
+        self.debug.node_layout(id)
     }
 
     pub(crate) fn debug_tree_json(&self) -> Option<String> {

@@ -352,11 +352,8 @@ impl RenderImage {
         if width == 0 || height == 0 {
             return None;
         }
-        let buffer = image::ImageBuffer::<image::Rgba<u8>, Vec<u8>>::from_raw(
-            width,
-            height,
-            bgra_pixels,
-        )?;
+        let buffer =
+            image::ImageBuffer::<image::Rgba<u8>, Vec<u8>>::from_raw(width, height, bgra_pixels)?;
         Some(Self::new(SmallVec::from_const([Frame::new(buffer)])))
     }
 

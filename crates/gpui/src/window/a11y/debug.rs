@@ -96,6 +96,36 @@ impl Default for ResolvedNodeStyle {
     }
 }
 
+/// Resolved layout and hitbox summary recorded for an accessibility node in
+/// test/debug-bridge builds (`GET /why` and occlusion diagnostics).
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ResolvedNodeLayout {
+    /// CSS display mode (`"block"`, `"flex"`, `"grid"`, `"inline"`, `"inline-flex"`, `"none"`).
+    pub display: &'static str,
+    /// Flex direction (`"row"`, `"column"`, `"row-reverse"`, `"column-reverse"`).
+    pub flex_direction: &'static str,
+    /// Flex grow factor.
+    pub flex_grow: f32,
+    /// Flex shrink factor.
+    pub flex_shrink: f32,
+    /// Horizontal overflow mode (`"visible"`, `"clip"`, `"hidden"`, `"scroll"`).
+    pub overflow_x: &'static str,
+    /// Vertical overflow mode (`"visible"`, `"clip"`, `"hidden"`, `"scroll"`).
+    pub overflow_y: &'static str,
+    /// Positioning mode (`"relative"` or `"absolute"`).
+    pub position: &'static str,
+    /// Associated `HitboxId` value if the element inserted a hitbox this frame.
+    pub hitbox_id: Option<u64>,
+    /// Whether the element's hitbox blocks mouse events for hitboxes behind it.
+    pub blocks_mouse: bool,
+    /// Whether the element's hitbox fully occludes hitboxes behind it.
+    pub occludes: bool,
+    /// Visible bounds after intersecting element bounds with the active content mask (scroll/clip).
+    /// `None` when the element is completely clipped out of view.
+    pub visible_bounds: Option<Bounds<Pixels>>,
+}
+
 #[derive(Default)]
 pub(crate) struct A11yDebug {
     last_tree_update: Option<TreeUpdate>,
@@ -113,6 +143,8 @@ pub(crate) struct A11yDebug {
     last_node_info: FxHashMap<NodeId, NodeDebugInfo>,
     #[cfg(any(test, feature = "test-support"))]
     last_node_styles: FxHashMap<NodeId, ResolvedNodeStyle>,
+    #[cfg(any(test, feature = "test-support"))]
+    last_node_layouts: FxHashMap<NodeId, ResolvedNodeLayout>,
 }
 
 impl A11yDebug {
@@ -188,6 +220,16 @@ impl A11yDebug {
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn node_style(&self, id: NodeId) -> Option<ResolvedNodeStyle> {
         self.last_node_styles.get(&id).copied()
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn capture_node_layouts(&mut self, layouts: &FxHashMap<NodeId, ResolvedNodeLayout>) {
+        self.last_node_layouts = layouts.clone();
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn node_layout(&self, id: NodeId) -> Option<ResolvedNodeLayout> {
+        self.last_node_layouts.get(&id).cloned()
     }
 
     #[cfg(any(test, feature = "test-support"))]

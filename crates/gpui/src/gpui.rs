@@ -11,9 +11,9 @@ mod animated;
 /// Virtualizable monotonic clock for animations and transitions.
 pub mod animation_clock;
 mod app;
+pub mod app_borrow;
 /// Cross-platform coordination for inbound external OS drag-and-drop effects and modifiers.
 pub mod external_drop;
-pub mod app_borrow;
 
 mod arena;
 mod asset_cache;
@@ -183,9 +183,12 @@ pub use text_system::*;
 pub use transition::*;
 pub use util::{FutureExt, TextRangeExt, Timeout};
 pub use view::*;
-pub use window::*;
 #[cfg(any(test, feature = "test-support"))]
-pub use window::a11y::debug::{A11yNodeDebugInfo, ResolvedNodeStyle};
+pub use window::HitTestPointResult;
+pub use window::WindowSettlement;
+#[cfg(any(test, feature = "test-support"))]
+pub use window::a11y::debug::{A11yNodeDebugInfo, ResolvedNodeLayout, ResolvedNodeStyle};
+pub use window::*;
 
 #[cfg(not(target_family = "wasm"))]
 pub use pollster::block_on;

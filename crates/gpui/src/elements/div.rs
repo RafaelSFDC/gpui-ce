@@ -3631,6 +3631,64 @@ impl Interactivity {
                             font_size_px,
                         },
                     );
+                    let display = match style.display {
+                        crate::Display::Block => "block",
+                        crate::Display::Flex => "flex",
+                        crate::Display::Grid => "grid",
+                        crate::Display::Inline => "inline",
+                        crate::Display::InlineFlex => "inline-flex",
+                        crate::Display::None => "none",
+                    };
+                    let flex_direction = match style.flex_direction {
+                        crate::FlexDirection::Row => "row",
+                        crate::FlexDirection::Column => "column",
+                        crate::FlexDirection::RowReverse => "row-reverse",
+                        crate::FlexDirection::ColumnReverse => "column-reverse",
+                    };
+                    let overflow_name = |o: crate::Overflow| match o {
+                        crate::Overflow::Visible => "visible",
+                        crate::Overflow::Clip => "clip",
+                        crate::Overflow::Hidden => "hidden",
+                        crate::Overflow::Scroll => "scroll",
+                    };
+                    let position = match style.position {
+                        crate::Position::Relative => "relative",
+                        crate::Position::Absolute => "absolute",
+                    };
+                    let (hitbox_id, blocks_mouse, occludes) = if let Some(hb) = hitbox.as_ref() {
+                        window
+                            .next_frame
+                            .hitbox_a11y_nodes
+                            .insert(hb.id, gid.accesskit_node_id());
+                        (
+                            Some(hb.id.as_u64()),
+                            hb.behavior.blocks_mouse(),
+                            hb.behavior.occludes(),
+                        )
+                    } else {
+                        (None, false, false)
+                    };
+                    let clip = window.content_mask().bounds;
+                    let visible = bounds.intersect(&clip);
+                    let visible_bounds = (visible.size.width > crate::px(0.0)
+                        && visible.size.height > crate::px(0.0))
+                    .then_some(visible);
+                    window.a11y.node_layouts.insert(
+                        gid.accesskit_node_id(),
+                        crate::ResolvedNodeLayout {
+                            display,
+                            flex_direction,
+                            flex_grow: style.flex_grow,
+                            flex_shrink: style.flex_shrink,
+                            overflow_x: overflow_name(style.overflow.x),
+                            overflow_y: overflow_name(style.overflow.y),
+                            position,
+                            hitbox_id,
+                            blocks_mouse,
+                            occludes,
+                            visible_bounds,
+                        },
+                    );
                 }
 
                 self.paint_hover_group_handler(window, cx);
