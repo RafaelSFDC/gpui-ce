@@ -43,7 +43,7 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
    - `crates/gpui_windows/src/events.rs`: Handled `WM_NCRBUTTONUP` on `HTCAPTION` by opening the native Windows system menu asynchronously via `GetSystemMenu` + `TrackPopupMenu`.
 
 8. **Patch H — Wave 5 Polish (`gpui`)**
-   - `crates/gpui/src/elements/uniform_list.rs`: Added `UniformListScrollHandle::{offset, max_offset, base_handle}` and cleared stale `last_item_size` when `item_count == 0`.
+   - `crates/gpui/src/elements/uniform_list.rs`: Added `UniformListScrollHandle::{offset, max_offset, base_handle}`, ungated `logical_scroll_top_index`, and cleared stale `last_item_size` when `item_count == 0`.
    - `crates/gpui/src/external_drop.rs`: Documented all public variants/fields/methods to eliminate the remaining `missing_docs` warnings.
 
 9. **Patch I — Agent Observability & Settlement Hooks (`gpui`)**

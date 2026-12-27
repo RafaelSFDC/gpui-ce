@@ -330,9 +330,6 @@ impl UniformListScrollHandle {
     /// A pending scroll request takes precedence and this returns its target index. Once the
     /// request is applied, this reports the first visible row, which can differ from the target.
     /// With no request, this returns zero before the first prepaint.
-    ///
-    /// Only available with the `test-support` feature, or in GPUI's own tests.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn logical_scroll_top_index(&self) -> usize {
         let this = self.0.borrow();
         this.deferred_scroll_to_item
