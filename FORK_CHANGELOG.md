@@ -69,3 +69,6 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 
 15. **Patch O — Button-Aware `captured_hitbox` Auto-Release (`gpui`)**
     - `crates/gpui/src/window.rs`: Track `captured_button` and `last_mouse_down_button` alongside `captured_hitbox`, add `capture_pointer_for_button`, and clear `captured_hitbox` on `MouseUpEvent` only when `captured_button.is_none_or(|b| b == mouse_up.button)`. Releasing an unrelated mouse button (e.g. `Right` during a `Left` drag/slider capture) no longer prematurely drops pointer capture.
+
+16. **Patch P — Non-Panicking `TestPlatform` System Open / URL Scheme Stubs (`gpui`)**
+    - `crates/gpui/src/platform/test/platform.rs`: Replaced `unimplemented!()` in `TestPlatform::register_url_scheme` (now `Task::ready(Ok(()))`) and `TestPlatform::open_with_system` (now a no-op) so in-process `#[gpui::test]` tests exercising file/URL open paths do not panic.
