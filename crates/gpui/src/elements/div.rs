@@ -3707,6 +3707,12 @@ impl Interactivity {
                         window.next_frame.tab_stops.insert(focus_handle);
                     }
 
+                    // Register keyboard listeners before mouse listeners so an element's own
+                    // `on_key_down` (calling `stop_propagation` or `prevent_default`) runs before
+                    // `paint_mouse_listeners`'s `pending_keyboard_down` hook on the same node
+                    // (node key listeners fire FIFO in `dispatch_key_down_up_event`).
+                    self.paint_keyboard_listeners(window, cx);
+
                     if let Some(hitbox) = hitbox {
                         #[cfg(debug_assertions)]
                         self.paint_debug_info(global_id, hitbox, &style, window, cx);
@@ -3738,8 +3744,6 @@ impl Interactivity {
                         self.paint_mouse_listeners(hitbox, element_state.as_mut(), window, cx);
                         self.paint_scroll_listener(hitbox, &style, window, cx);
                     }
-
-                    self.paint_keyboard_listeners(window, cx);
 
                     if window.a11y.is_active()
                         && let Some(global_id) = global_id
@@ -7312,5 +7316,83 @@ mod tests {
         assert_eq!(bounds("cell-0").origin.x, px(0.));
         assert_eq!(bounds("cell-1").origin.x, px(100.));
         assert_eq!(bounds("cell-2").origin.x, px(300.));
+    }
+
+    #[gpui::test]
+    fn key_down_stop_propagation_prevents_keyup_keyboard_click(cx: &mut TestAppContext) {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        struct DualHandlerView {
+            focus_handle: FocusHandle,
+            key_down_count: Rc<Cell<usize>>,
+            click_count: Rc<Cell<usize>>,
+            use_prevent_default: bool,
+        }
+
+        impl Render for DualHandlerView {
+            fn render(
+                &mut self,
+                _window: &mut Window,
+                _cx: &mut Context<Self>,
+            ) -> impl IntoElement {
+                let kd = self.key_down_count.clone();
+                let cc = self.click_count.clone();
+                let use_prevent = self.use_prevent_default;
+                div()
+                    .id("dual")
+                    .track_focus(&self.focus_handle)
+                    .size(px(80.))
+                    .on_click(move |_, _, _| cc.set(cc.get() + 1))
+                    .on_key_down(move |event, window, cx| {
+                        if event.keystroke.key == "space" {
+                            kd.set(kd.get() + 1);
+                            if use_prevent {
+                                window.prevent_default();
+                            } else {
+                                cx.stop_propagation();
+                            }
+                        }
+                    })
+            }
+        }
+
+        for use_prevent_default in [false, true] {
+            let key_down_count = Rc::new(Cell::new(0));
+            let click_count = Rc::new(Cell::new(0));
+            let (view, vcx) = cx.add_window_view(|_, cx| DualHandlerView {
+                focus_handle: cx.focus_handle(),
+                key_down_count: key_down_count.clone(),
+                click_count: click_count.clone(),
+                use_prevent_default,
+            });
+            vcx.update(|window, cx| {
+                window.activate();
+                let fh = view.read(cx).focus_handle.clone();
+                fh.focus(window, cx);
+                window.draw(cx).clear(cx);
+            });
+
+            let space = Keystroke::parse("space").unwrap();
+            vcx.simulate_keystrokes("space");
+            vcx.update(|window, cx| {
+                window.dispatch_event(
+                    crate::PlatformInput::KeyUp(KeyUpEvent { keystroke: space }),
+                    cx,
+                );
+            });
+            vcx.run_until_parked();
+
+            assert_eq!(
+                key_down_count.get(),
+                1,
+                "use_prevent_default={use_prevent_default}"
+            );
+            assert_eq!(
+                click_count.get(),
+                0,
+                "KeyUp must not synthesize ClickEvent::Keyboard when on_key_down handled Space (use_prevent_default={use_prevent_default})"
+            );
+        }
     }
 }

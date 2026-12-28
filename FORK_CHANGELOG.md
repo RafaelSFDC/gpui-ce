@@ -72,3 +72,6 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 
 16. **Patch P — Non-Panicking `TestPlatform` System Open / URL Scheme Stubs (`gpui`)**
     - `crates/gpui/src/platform/test/platform.rs`: Replaced `unimplemented!()` in `TestPlatform::register_url_scheme` (now `Task::ready(Ok(()))`) and `TestPlatform::open_with_system` (now a no-op) so in-process `#[gpui::test]` tests exercising file/URL open paths do not panic.
+
+17. **Patch Q — Register `div` Keyboard Listeners Before Mouse Listeners (`gpui`)**
+    - `crates/gpui/src/elements/div.rs`: Moved `self.paint_keyboard_listeners(window, cx)` before `self.paint_mouse_listeners(...)` inside `paint_content`. Because `dispatch_key_down_up_event` iterates listeners on the same node in FIFO order, previously `pending_keyboard_down` ran *before* the element's own `.on_key_down(...)`, so calling `cx.stop_propagation()` or `window.prevent_default()` on `Space`/`Enter` could not prevent `KeyUp` from synthesizing a duplicate `ClickEvent::Keyboard`. Guarded by `key_down_stop_propagation_prevents_keyup_keyboard_click`.
