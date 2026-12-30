@@ -893,6 +893,7 @@ impl WindowsWindowInner {
         let new_scale_factor = new_dpi / USER_DEFAULT_SCREEN_DPI as f32;
         self.state.scale_factor.set(new_scale_factor);
         self.state.border_offset.update(handle).log_err();
+        self.refresh_display(handle);
 
         self.state
             .direct_manipulation
@@ -953,6 +954,16 @@ impl WindowsWindowInner {
         }
 
         Some(0)
+    }
+
+    fn refresh_display(&self, handle: HWND) {
+        let monitor = unsafe { MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST) };
+        if !monitor.is_invalid()
+            && let Some(new_display) =
+                WindowsDisplay::new(WindowsDisplay::display_id_for_monitor(monitor))
+        {
+            self.state.display.set(new_display);
+        }
     }
 
     fn handle_display_change_msg(&self, handle: HWND) -> Option<isize> {
@@ -1257,6 +1268,9 @@ impl WindowsWindowInner {
         if wparam.0 != 0 {
             self.state.click_state.system_update(wparam.0);
             self.state.border_offset.update(handle).log_err();
+            if wparam.0 == SPI_SETWORKAREA.0 as usize {
+                self.refresh_display(handle);
+            }
             // system settings may emit a window message which wants to take the refcell self.state, so drop it
 
             self.system_settings().update(wparam.0);
