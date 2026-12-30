@@ -31,7 +31,6 @@ use crate::{
     StyleTransitionContext, StyleTransitionState, StyleTransitions, Styled, Task, TooltipId,
     Visibility, Window, WindowControlArea, context::*, point, px, size,
 };
-use collections::HashMap;
 use gpui_util::ResultExt;
 use itertools::Either;
 use refineable::Refineable;
@@ -3734,7 +3733,7 @@ impl Interactivity {
                         }
 
                         if let Some(group) = self.group.clone() {
-                            GroupHitboxes::push(group, hitbox.id, cx);
+                            GroupHitboxes::push(group, hitbox.id, window);
                         }
 
                         if let Some(area) = self.window_control {
@@ -3767,7 +3766,7 @@ impl Interactivity {
                         window.insert_inspector_hitbox(_hitbox.id, _inspector_id, cx);
 
                         if let Some(group) = self.group.as_ref() {
-                            GroupHitboxes::pop(group, cx);
+                            GroupHitboxes::pop(group, window);
                         }
                     }
                 };
@@ -4061,7 +4060,7 @@ impl Interactivity {
         }
 
         if let Some(group_hover) = self.group_hover_style.as_ref() {
-            if let Some(group_hitbox_id) = GroupHitboxes::get(&group_hover.group, cx) {
+            if let Some(group_hitbox_id) = GroupHitboxes::get(&group_hover.group, window) {
                 let hover_state = element_state
                     .as_ref()
                     .and_then(|element| element.hover_state.as_ref())
@@ -4451,7 +4450,7 @@ impl Interactivity {
                 let active_group_hitbox = self
                     .group_active_style
                     .as_ref()
-                    .and_then(|group_active| GroupHitboxes::get(&group_active.group, cx));
+                    .and_then(|group_active| GroupHitboxes::get(&group_active.group, window));
                 let hitbox = hitbox.clone();
                 window.on_mouse_event(move |_: &MouseDownEvent, phase, window, _cx| {
                     if phase == DispatchPhase::Bubble && !window.default_prevented() {
@@ -4507,11 +4506,11 @@ impl Interactivity {
         }
     }
 
-    fn paint_hover_group_handler(&self, window: &mut Window, cx: &mut App) {
+    fn paint_hover_group_handler(&self, window: &mut Window, _cx: &mut App) {
         let group_hitbox = self
             .group_hover_style
             .as_ref()
-            .and_then(|group_hover| GroupHitboxes::get(&group_hover.group, cx));
+            .and_then(|group_hover| GroupHitboxes::get(&group_hover.group, window));
 
         if let Some(group_hitbox) = group_hitbox {
             let was_hovered = group_hitbox.is_hovered(window);
@@ -4650,7 +4649,7 @@ impl Interactivity {
         if !cx.has_active_drag() {
             if let Some(group_hover) = self.group_hover_style.as_ref() {
                 let is_group_hovered =
-                    if let Some(group_hitbox_id) = GroupHitboxes::get(&group_hover.group, cx) {
+                    if let Some(group_hitbox_id) = GroupHitboxes::get(&group_hover.group, window) {
                         !window.last_input_was_touch() && group_hitbox_id.is_hovered(window)
                     } else if let Some(element_state) = element_state.as_ref() {
                         element_state
@@ -4723,7 +4722,7 @@ impl Interactivity {
                 if let Some((_, drop_listener)) = relevant_drop_listener {
                     for (state_type, group_drag_style) in &self.group_drag_over_styles {
                         if let Some(group_hitbox_id) =
-                            GroupHitboxes::get(&group_drag_style.group, cx)
+                            GroupHitboxes::get(&group_drag_style.group, window)
                             && *state_type == drag.value.as_ref().type_id()
                             && group_hitbox_id.is_hovered(window)
                         {
@@ -5309,28 +5308,31 @@ fn handle_tooltip_check_visible_and_update(
 }
 
 /// Temporary cache of hitbox groups, written and read from during paint recursion.
-#[derive(Default)]
-pub(crate) struct GroupHitboxes(HashMap<SharedString, SmallVec<[HitboxId; 1]>>);
+pub(crate) struct GroupHitboxes;
 
 impl GroupHitboxes {
-    pub fn get(name: &SharedString, cx: &mut App) -> Option<HitboxId> {
-        let entity = cx.get_global_or_insert_default::<Self>();
-        let group = entity.read(cx);
-        let hitboxes = group.0.get(name);
-        let last_hitbox = hitboxes.and_then(|bounds_stack| bounds_stack.last());
-        last_hitbox.cloned()
+    pub fn get(name: &SharedString, window: &Window) -> Option<HitboxId> {
+        window
+            .next_frame
+            .group_hitboxes
+            .get(name)
+            .and_then(|bounds_stack| bounds_stack.last())
+            .cloned()
     }
 
-    pub fn push(name: SharedString, hitbox_id: HitboxId, cx: &mut App) {
-        let entity = cx.get_global_or_insert_default::<Self>();
-        let mut group = entity.as_mut(cx);
-        group.0.entry(name).or_default().push(hitbox_id);
+    pub fn push(name: SharedString, hitbox_id: HitboxId, window: &mut Window) {
+        window
+            .next_frame
+            .group_hitboxes
+            .entry(name)
+            .or_default()
+            .push(hitbox_id);
     }
 
-    pub fn pop(name: &SharedString, cx: &mut App) {
-        let entity = cx.get_global_or_insert_default::<Self>();
-        let mut group = entity.as_mut(cx);
-        group.0.get_mut(name).unwrap().pop();
+    pub fn pop(name: &SharedString, window: &mut Window) {
+        if let Some(stack) = window.next_frame.group_hitboxes.get_mut(name) {
+            stack.pop();
+        }
     }
 }
 
