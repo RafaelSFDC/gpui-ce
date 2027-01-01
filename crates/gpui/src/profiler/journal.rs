@@ -44,11 +44,9 @@ pub const FRAME_DEADLINE: Duration = Duration::from_secs(1);
 // so this bound is only reachable when something is already deeply wrong.
 const MAX_INTERVAL_EVENTS: usize = 16 * 1024;
 
-// Allow 4MiB for the fixed ring allocation, including each slot's atomic
-// metadata. The poll floor and frame cadence bound the event rate to roughly
-// 10k per second in the worst case, so this holds several seconds of
-// worst-case traffic between consumer drains.
-const MAX_JOURNAL_ENTRIES: usize = (4 * 1024 * 1024) / core::mem::size_of::<JournalSlot>();
+// 256 KiB fixed ring allocation per foreground thread (holds thousands of slow polls/frames
+// without reserving 4 MiB per thread in multi-threaded test runners and debug-profiler builds).
+const MAX_JOURNAL_ENTRIES: usize = (256 * 1024) / core::mem::size_of::<JournalSlot>();
 
 // Absorbs brief collisions with a collector reading the exact slot being
 // wrapped. The foreground never waits for a reader; queued entries are retried

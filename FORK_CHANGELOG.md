@@ -87,3 +87,9 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 
 21. **Patch U — Lightweight `image-common-formats` Feature (`gpui`, `gpui_windows`, `gpui_platform`)**
     - `crates/gpui/Cargo.toml`, `crates/gpui_windows/Cargo.toml`, `crates/gpui_platform/Cargo.toml`: Added `image-common-formats` (`png`, `jpeg`, `gif`, `webp`, `bmp`, `ico`, `tiff`) and stopped `gpui_windows`/`gpui_platform` from forcibly re-enabling `gpui/default` so downstream workspaces can opt out of `ravif`/`rav1e`/`exr`.
+
+22. **Patch V — Break `TestPlatform::active_window` Rc Cycle on `TestAppContext::quit` (`gpui`)**
+    - `crates/gpui/src/app/test_context.rs`: `TestAppContext::quit()` now clears `self.test_platform.active_window` after `App::shutdown()`, breaking the `App -> TestPlatform -> active_window -> TestWindowState callbacks -> App` reference cycle that previously leaked per-test state.
+
+23. **Patch W — Compact `WindowProfiler` Histograms & Bounded Profiler Ring Buffers (`gpui`)**
+    - `crates/gpui/src/profiler.rs`, `crates/gpui/src/profiler/journal.rs`: Replaced unbounded `Histogram::new(3)` in `WindowProfiler::new` with auto-resizing `Histogram::new_with_bounds(1, ..., 2)` (~12 KiB each), and reduced fixed profiler ring buffers (`MAX_TASK_TIMINGS` 16 MiB → 512 KiB, `MAX_FRAME_TIMINGS` 16 MiB → 512 KiB, `MAX_JOURNAL_ENTRIES` 4 MiB → 256 KiB), cutting per-thread/per-window profiler RAM from ~36+ MiB to ~1.3 MiB in both live `debug-profiler` apps and workspace tests.

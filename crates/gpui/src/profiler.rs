@@ -413,7 +413,9 @@ impl ProfilingCollector {
 // VecDeque grows by doubling its capacity when full, so keep this a power of 2 to avoid wasting
 // memory.
 #[cfg(feature = "profiler")]
-const MAX_TASK_TIMINGS: usize = (16 * 1024 * 1024) / core::mem::size_of::<TaskTiming>();
+// 512 KiB per-thread ring buffer (still holds ~10k+ task timings while avoiding 16 MiB/thread
+// RSS spikes across multi-threaded test runners and debug-profiler builds).
+const MAX_TASK_TIMINGS: usize = (512 * 1024) / core::mem::size_of::<TaskTiming>();
 
 #[doc(hidden)]
 pub(crate) type TaskTimings = VecDeque<TaskTiming>;
@@ -919,29 +921,41 @@ pub struct WindowProfiler {
 
 #[cfg(feature = "profiler")]
 impl WindowProfiler {
+    fn new_bounded_histogram(high: u64, label: &str) -> anyhow::Result<Histogram<u64>> {
+        let mut h = Histogram::new_with_bounds(1, high, 2)
+            .map_err(|error| anyhow::anyhow!("Failed to create {label} histogram: {error}"))?;
+        h.auto(true);
+        Ok(h)
+    }
+
     /// Creates a profiler for a window.
     pub fn new(window_id: WindowId) -> anyhow::Result<Self> {
         let profiler = Self {
             window_id,
             active_activities: SmallVec::new(),
             active_actions: SmallVec::new(),
-            dirty_to_present_histogram: Histogram::new(3).map_err(|error| {
-                anyhow::anyhow!("Failed to create dirty-to-present histogram: {error}")
-            })?,
-            draw_duration_histogram: Histogram::new(3).map_err(|error| {
-                anyhow::anyhow!("Failed to create draw duration histogram: {error}")
-            })?,
-            present_interval_histogram: Histogram::new(3).map_err(|error| {
-                anyhow::anyhow!("Failed to create present interval histogram: {error}")
-            })?,
+            dirty_to_present_histogram: Self::new_bounded_histogram(
+                10_000_000_000,
+                "dirty-to-present",
+            )?,
+            draw_duration_histogram: Self::new_bounded_histogram(
+                10_000_000_000,
+                "draw duration",
+            )?,
+            present_interval_histogram: Self::new_bounded_histogram(
+                10_000_000_000,
+                "present interval",
+            )?,
             first_input_at: None,
             pending_input_count: 0,
-            input_latency_histogram: Histogram::new(3).map_err(|error| {
-                anyhow::anyhow!("Failed to create input latency histogram: {error}")
-            })?,
-            events_per_frame_histogram: Histogram::new(3).map_err(|error| {
-                anyhow::anyhow!("Failed to create events per frame histogram: {error}")
-            })?,
+            input_latency_histogram: Self::new_bounded_histogram(
+                10_000_000_000,
+                "input latency",
+            )?,
+            events_per_frame_histogram: Self::new_bounded_histogram(
+                65_536,
+                "events per frame",
+            )?,
             mid_draw_events_dropped: 0,
             last_present_at: None,
             animating_at_last_present: false,
@@ -1170,7 +1184,8 @@ impl Drop for WindowProfiler {
 
 // Allow 16MiB of frame event entries.
 #[cfg(feature = "profiler")]
-const MAX_FRAME_TIMINGS: usize = (16 * 1024 * 1024) / core::mem::size_of::<FrameEvent>();
+// 512 KiB frame-event ring buffer (holds thousands of frames instead of reserving 16 MiB).
+const MAX_FRAME_TIMINGS: usize = (512 * 1024) / core::mem::size_of::<FrameEvent>();
 
 #[cfg(feature = "profiler")]
 struct FrameTimings {

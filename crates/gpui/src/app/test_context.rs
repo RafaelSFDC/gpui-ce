@@ -118,6 +118,9 @@ impl TestAppContext {
     pub fn quit(&self) {
         self.on_quit.borrow_mut().drain(..).for_each(|f| f());
         self.app.borrow_mut().shutdown();
+        // Break the `App -> TestPlatform -> active_window -> TestWindowState callbacks -> App`
+        // Rc cycle so each `#[gpui::test]` releases its entire `App` and `EntityMap` on exit.
+        self.test_platform.active_window.borrow_mut().take();
     }
 
     /// Registers `f` to run when the test ends, before the app shuts down.
