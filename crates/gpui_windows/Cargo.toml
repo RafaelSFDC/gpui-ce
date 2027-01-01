@@ -13,9 +13,9 @@ workspace = true
 path = "src/gpui_windows.rs"
 
 [features]
-default = ["gpui/default"]
+default = []
 test-support = ["gpui/test-support", "dep:gpui_fonts"]
-screen-capture = ["gpui/screen-capture"]
+screen-capture = ["gpui/screen-capture", "dep:windows-061"]
 
 [dependencies]
 gpui = { path = "../gpui", version = "0.4.0", package = "gpui-ce", default-features = false }
@@ -43,7 +43,7 @@ smallvec.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
 windows.workspace = true
-windows-061 = { workspace = true, features = ["Win32_Graphics_Direct3D11"] }
+windows-061 = { workspace = true, features = ["Win32_Graphics_Direct3D11"], optional = true }
 windows-core.workspace = true
 windows-numerics = "0.3"
 windows-registry = "0.6.1"

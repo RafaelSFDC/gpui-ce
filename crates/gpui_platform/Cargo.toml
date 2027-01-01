@@ -59,7 +59,7 @@ gpui_wgpu = { workspace = true, features = ["test-support"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 gpui_windows.workspace = true
-gpui = { workspace = true, features = ["windows-manifest"] }
+gpui = { workspace = true, default-features = false, features = ["windows-manifest"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 gpui_linux.workspace = true

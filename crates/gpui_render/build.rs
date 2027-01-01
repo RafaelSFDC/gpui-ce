@@ -5,10 +5,7 @@
 //! against the Naga versions its consumers require. Dialect gaps close via mechanical
 //! transforms here, never per-backend hand edits.
 
-#[path = "src/path_types.rs"]
-#[allow(dead_code)]
-mod path_types;
-#[path = "src/shaders/mod.rs"]
+#[path = "src/shaders/build_mod.rs"]
 mod shaders;
 
 use std::{collections::BTreeSet, env, fmt::Write as _, fs, path::PathBuf};
@@ -893,95 +890,8 @@ fn write_native_shaders(out_dir: &std::path::Path) {
         .unwrap_or_else(|error| panic!("failed to validate {}: {error}", pipeline.label));
 
         let hlsl = write_hlsl(&legacy_module, &legacy_info, &wgsl, pipeline);
-        let current_module = naga::front::wgsl::parse_str(&wgsl).unwrap_or_else(|error| {
-            panic!(
-                "failed to parse {} with current Naga: {error}",
-                pipeline.label
-            )
-        });
-        let current_info = naga::valid::Validator::new(
-            naga::valid::ValidationFlags::all(),
-            naga::valid::Capabilities::all(),
-        )
-        .validate(&current_module)
-        .unwrap_or_else(|error| {
-            panic!(
-                "failed to validate {} with current Naga: {error}",
-                pipeline.label
-            )
-        });
-        let msl = write_msl(&current_module, &current_info, pipeline.label);
-        // GLSL 3.30 and GLES 3.00 cannot use storage buffers. Generate them from
-        // the same data-texture dialect that backs WGPU's WebGL2 tier. Naga
-        // validates that IR, then checks each requested GLSL target floor.
-        let downlevel_wgsl = downlevel_dialect(pipeline.label, &wgsl);
-        let downlevel_module =
-            naga::front::wgsl::parse_str(&downlevel_wgsl).unwrap_or_else(|error| {
-                panic!(
-                    "failed to parse downlevel {} with current Naga: {error}",
-                    pipeline.label
-                )
-            });
-        let downlevel_info = naga::valid::Validator::new(
-            naga::valid::ValidationFlags::all(),
-            naga::valid::Capabilities::all(),
-        )
-        .validate(&downlevel_module)
-        .unwrap_or_else(|error| {
-            panic!(
-                "failed to validate downlevel {} with current Naga: {error}",
-                pipeline.label
-            )
-        });
-        let glsl_330_vertex = write_glsl(
-            &downlevel_module,
-            &downlevel_info,
-            pipeline.label,
-            naga::back::glsl::Version::Desktop(330),
-            naga::ShaderStage::Vertex,
-            pipeline.vertex_entry,
-        );
-        let glsl_330_fragment = write_glsl(
-            &downlevel_module,
-            &downlevel_info,
-            pipeline.label,
-            naga::back::glsl::Version::Desktop(330),
-            naga::ShaderStage::Fragment,
-            pipeline.fragment_entry,
-        );
-        let gles_300_vertex = write_glsl(
-            &downlevel_module,
-            &downlevel_info,
-            pipeline.label,
-            naga::back::glsl::Version::new_gles(300),
-            naga::ShaderStage::Vertex,
-            pipeline.vertex_entry,
-        );
-        let gles_300_fragment = write_glsl(
-            &downlevel_module,
-            &downlevel_info,
-            pipeline.label,
-            naga::back::glsl::Version::new_gles(300),
-            naga::ShaderStage::Fragment,
-            pipeline.fragment_entry,
-        );
         let dx11_name = format!("{}.hlsl", pipeline.label);
-        let msl_name = format!("{}.metal", pipeline.label);
-        let glsl_330_vertex_name = format!("{}.330.vert.glsl", pipeline.label);
-        let glsl_330_fragment_name = format!("{}.330.frag.glsl", pipeline.label);
-        let gles_300_vertex_name = format!("{}.300es.vert.glsl", pipeline.label);
-        let gles_300_fragment_name = format!("{}.300es.frag.glsl", pipeline.label);
         write_shader(out_dir, &dx11_name, &hlsl);
-        write_shader(out_dir, &msl_name, &msl);
-        write_shader(out_dir, &glsl_330_vertex_name, &glsl_330_vertex);
-        write_shader(out_dir, &glsl_330_fragment_name, &glsl_330_fragment);
-        write_shader(out_dir, &gles_300_vertex_name, &gles_300_vertex);
-        write_shader(out_dir, &gles_300_fragment_name, &gles_300_fragment);
-        let msl_path = format!("/{msl_name}");
-        let glsl_330_vertex_path = format!("/{glsl_330_vertex_name}");
-        let glsl_330_fragment_path = format!("/{glsl_330_fragment_name}");
-        let gles_300_vertex_path = format!("/{gles_300_vertex_name}");
-        let gles_300_fragment_path = format!("/{gles_300_fragment_name}");
         let dx11_artifact = write_dx11_bytecode(out_dir, pipeline.label, &hlsl, pipeline)
             .map(|bytecode| {
                 let draw_constants = match dx11_draw_constants_register(pipeline) {
@@ -996,6 +906,113 @@ fn write_native_shaders(out_dir: &std::path::Path) {
                 )
             })
             .unwrap_or_else(|| "Dx11Shader::NativeWindowsBuildRequired".into());
+
+        #[cfg(not(windows))]
+        let (glsl_330_expr, gles_300_expr, msl_expr) = {
+            let current_module = naga::front::wgsl::parse_str(&wgsl).unwrap_or_else(|error| {
+                panic!(
+                    "failed to parse {} with current Naga: {error}",
+                    pipeline.label
+                )
+            });
+            let current_info = naga::valid::Validator::new(
+                naga::valid::ValidationFlags::all(),
+                naga::valid::Capabilities::all(),
+            )
+            .validate(&current_module)
+            .unwrap_or_else(|error| {
+                panic!(
+                    "failed to validate {} with current Naga: {error}",
+                    pipeline.label
+                )
+            });
+            let msl = write_msl(&current_module, &current_info, pipeline.label);
+            let downlevel_wgsl = downlevel_dialect(pipeline.label, &wgsl);
+            let downlevel_module =
+                naga::front::wgsl::parse_str(&downlevel_wgsl).unwrap_or_else(|error| {
+                    panic!(
+                        "failed to parse downlevel {} with current Naga: {error}",
+                        pipeline.label
+                    )
+                });
+            let downlevel_info = naga::valid::Validator::new(
+                naga::valid::ValidationFlags::all(),
+                naga::valid::Capabilities::all(),
+            )
+            .validate(&downlevel_module)
+            .unwrap_or_else(|error| {
+                panic!(
+                    "failed to validate downlevel {} with current Naga: {error}",
+                    pipeline.label
+                )
+            });
+            let glsl_330_vertex = write_glsl(
+                &downlevel_module,
+                &downlevel_info,
+                pipeline.label,
+                naga::back::glsl::Version::Desktop(330),
+                naga::ShaderStage::Vertex,
+                pipeline.vertex_entry,
+            );
+            let glsl_330_fragment = write_glsl(
+                &downlevel_module,
+                &downlevel_info,
+                pipeline.label,
+                naga::back::glsl::Version::Desktop(330),
+                naga::ShaderStage::Fragment,
+                pipeline.fragment_entry,
+            );
+            let gles_300_vertex = write_glsl(
+                &downlevel_module,
+                &downlevel_info,
+                pipeline.label,
+                naga::back::glsl::Version::new_gles(300),
+                naga::ShaderStage::Vertex,
+                pipeline.vertex_entry,
+            );
+            let gles_300_fragment = write_glsl(
+                &downlevel_module,
+                &downlevel_info,
+                pipeline.label,
+                naga::back::glsl::Version::new_gles(300),
+                naga::ShaderStage::Fragment,
+                pipeline.fragment_entry,
+            );
+            let msl_name = format!("{}.metal", pipeline.label);
+            let glsl_330_vertex_name = format!("{}.330.vert.glsl", pipeline.label);
+            let glsl_330_fragment_name = format!("{}.330.frag.glsl", pipeline.label);
+            let gles_300_vertex_name = format!("{}.300es.vert.glsl", pipeline.label);
+            let gles_300_fragment_name = format!("{}.300es.frag.glsl", pipeline.label);
+            write_shader(out_dir, &msl_name, &msl);
+            write_shader(out_dir, &glsl_330_vertex_name, &glsl_330_vertex);
+            write_shader(out_dir, &glsl_330_fragment_name, &glsl_330_fragment);
+            write_shader(out_dir, &gles_300_vertex_name, &gles_300_vertex);
+            write_shader(out_dir, &gles_300_fragment_name, &gles_300_fragment);
+            let msl_path = format!("/{msl_name}");
+            let glsl_330_vertex_path = format!("/{glsl_330_vertex_name}");
+            let glsl_330_fragment_path = format!("/{glsl_330_fragment_name}");
+            let gles_300_vertex_path = format!("/{gles_300_vertex_name}");
+            let gles_300_fragment_path = format!("/{gles_300_fragment_name}");
+            (
+                format!(
+                    "GlslShader::new(GlslShaderStage {{ source: include_str!(concat!(env!(\"OUT_DIR\"), {glsl_330_vertex_path:?})) }}, GlslShaderStage {{ source: include_str!(concat!(env!(\"OUT_DIR\"), {glsl_330_fragment_path:?})) }})"
+                ),
+                format!(
+                    "GlslShader::new(GlslShaderStage {{ source: include_str!(concat!(env!(\"OUT_DIR\"), {gles_300_vertex_path:?})) }}, GlslShaderStage {{ source: include_str!(concat!(env!(\"OUT_DIR\"), {gles_300_fragment_path:?})) }})"
+                ),
+                format!("include_str!(concat!(env!(\"OUT_DIR\"), {msl_path:?}))"),
+            )
+        };
+
+        #[cfg(windows)]
+        let (glsl_330_expr, gles_300_expr, msl_expr) = (
+            "GlslShader::new(GlslShaderStage { source: \"\" }, GlslShaderStage { source: \"\" })"
+                .to_string(),
+            "GlslShader::new(GlslShaderStage { source: \"\" }, GlslShaderStage { source: \"\" })"
+                .to_string(),
+            "\"\"".to_string(),
+        );
+
         writeln!(
             generated,
             r#"    NativeShader {{
@@ -1004,26 +1021,18 @@ fn write_native_shaders(out_dir: &std::path::Path) {
         vertex_entry: {:?},
         fragment_entry: {:?},
         dx11: {},
-        glsl_330: GlslShader::new(
-            GlslShaderStage {{ source: include_str!(concat!(env!("OUT_DIR"), {:?})) }},
-            GlslShaderStage {{ source: include_str!(concat!(env!("OUT_DIR"), {:?})) }},
-        ),
-        gles_300: GlslShader::new(
-            GlslShaderStage {{ source: include_str!(concat!(env!("OUT_DIR"), {:?})) }},
-            GlslShaderStage {{ source: include_str!(concat!(env!("OUT_DIR"), {:?})) }},
-        ),
-        msl: include_str!(concat!(env!("OUT_DIR"), {:?})),
+        glsl_330: {},
+        gles_300: {},
+        msl: {},
     }},"#,
             pipeline.label,
             module.pipeline_path,
             pipeline.vertex_entry,
             pipeline.fragment_entry,
             dx11_artifact,
-            glsl_330_vertex_path,
-            glsl_330_fragment_path,
-            gles_300_vertex_path,
-            gles_300_fragment_path,
-            msl_path,
+            glsl_330_expr,
+            gles_300_expr,
+            msl_expr,
         )
         .unwrap();
     }
@@ -1132,6 +1141,7 @@ fn write_dx11_bytecode(
     None
 }
 
+#[cfg(not(windows))]
 fn write_glsl(
     module: &naga::Module,
     info: &naga::valid::ModuleInfo,
@@ -1298,6 +1308,7 @@ fn lower_draw_constants_to_sm50(hlsl: String, wgsl: &str, label: &str, register:
     lowered
 }
 
+#[cfg(not(windows))]
 fn write_msl(module: &naga::Module, info: &naga::valid::ModuleInfo, label: &str) -> String {
     let mut resources = naga::back::msl::BindingMap::default();
     for (_, variable) in module.global_variables.iter() {

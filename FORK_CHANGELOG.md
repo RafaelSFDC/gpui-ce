@@ -75,3 +75,15 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 
 17. **Patch Q — Register `div` Keyboard Listeners Before Mouse Listeners (`gpui`)**
     - `crates/gpui/src/elements/div.rs`: Moved `self.paint_keyboard_listeners(window, cx)` before `self.paint_mouse_listeners(...)` inside `paint_content`. Because `dispatch_key_down_up_event` iterates listeners on the same node in FIFO order, previously `pending_keyboard_down` ran *before* the element's own `.on_key_down(...)`, so calling `cx.stop_propagation()` or `window.prevent_default()` on `Space`/`Enter` could not prevent `KeyUp` from synthesizing a duplicate `ClickEvent::Keyboard`. Guarded by `key_down_stop_propagation_prevents_keyup_keyboard_click`.
+
+18. **Patch R — Decouple `gpui_ce_render` Build Script from `gpui` (`gpui_render`)**
+    - `crates/gpui_render/src/shaders/interface_core.rs`, `interface.rs`, `build.rs`, `Cargo.toml`: Split the pure shader pipeline/binding definitions (`interface_core.rs`) from the runtime `gpui::*` ABI impls (`interface.rs`) so `build.rs` no longer depends on `gpui-ce`. Eliminates double-compiling `gpui-ce` and its entire dependency tree (host + target) and breaks critical-path serialization.
+
+19. **Patch S — Target-OS-Scoped Native Shaders on Windows (`gpui_render`)**
+    - `crates/gpui_render/Cargo.toml`, `build.rs`: On Windows builds, skip Naga `glsl-out` / `msl-out` codegen and avoid embedding 4.71 MB of unused `.glsl` and `.metal` shader sources into Windows binaries while preserving full DX11 HLSL/DXBC and WGSL artifacts.
+
+20. **Patch T — Gate `windows-061` Behind `screen-capture` (`gpui`, `gpui_windows`)**
+    - `crates/gpui/Cargo.toml`, `src/platform.rs`, `src/elements/surface.rs`, `crates/gpui_windows/Cargo.toml`, `src/directx_renderer.rs`: Made `windows-061` optional under `feature = "screen-capture"` so apps that do not use Windows Graphics Capture do not compile a second copy of `windows`/`windows-core` (0.61 + 0.62).
+
+21. **Patch U — Lightweight `image-common-formats` Feature (`gpui`, `gpui_windows`, `gpui_platform`)**
+    - `crates/gpui/Cargo.toml`, `crates/gpui_windows/Cargo.toml`, `crates/gpui_platform/Cargo.toml`: Added `image-common-formats` (`png`, `jpeg`, `gif`, `webp`, `bmp`, `ico`, `tiff`) and stopped `gpui_windows`/`gpui_platform` from forcibly re-enabling `gpui/default` so downstream workspaces can opt out of `ravif`/`rav1e`/`exr`.

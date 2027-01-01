@@ -14,11 +14,13 @@ use gpui_render::{
     },
     path_types::{PathRasterizationVertex, PathSprite},
     shaders::{
-        common::{FontRasterizationUniforms, GlobalUniforms, ShaderBool, SurfaceColorFormat},
+        common::{FontRasterizationUniforms, GlobalUniforms, ShaderBool},
         interface as shader_interface,
         surface::SurfaceUniforms,
     },
 };
+#[cfg(feature = "screen-capture")]
+use gpui_render::shaders::common::SurfaceColorFormat;
 use gpui_util::ResultExt;
 use smallvec::SmallVec;
 use wgsl_rs::std::{vec2f, vec4f};
@@ -36,6 +38,7 @@ use windows::{
     },
     core::{HSTRING, Interface, PCSTR},
 };
+#[cfg(feature = "screen-capture")]
 use windows_061::core::Interface as _;
 
 use crate::directx_renderer::shader_resources::ShaderModule;
@@ -54,6 +57,7 @@ const PRIMARY_TEXTURE_REGISTER: u32 =
     shader_interface::PRIMARY_TEXTURE_BINDING + GROUP_1_REGISTER_OFFSET;
 const PRIMARY_SAMPLER_REGISTER: u32 =
     shader_interface::PRIMARY_SAMPLER_BINDING + GROUP_1_REGISTER_OFFSET;
+#[cfg(feature = "screen-capture")]
 const SURFACE_SAMPLER_REGISTER: u32 =
     shader_interface::SURFACE_SAMPLER_BINDING + GROUP_1_REGISTER_OFFSET;
 
@@ -123,6 +127,7 @@ struct DirectXResources {
     viewport: D3D11_VIEWPORT,
 }
 
+#[cfg_attr(not(feature = "screen-capture"), allow(dead_code))]
 struct CachedSurfaceView {
     #[expect(dead_code)]
     texture: ID3D11Texture2D,
@@ -174,6 +179,7 @@ struct DirectXRenderPipelines {
     mono_sprites: PipelineState<MonochromeSprite>,
     subpixel_sprites: PipelineState<SubpixelSprite>,
     poly_sprites: PipelineState<PolychromeSprite>,
+    #[cfg_attr(not(feature = "screen-capture"), allow(dead_code))]
     surfaces: SurfacePipeline,
     // Blur: not the generic PipelineState, since these sample a texture instead of
     // reading a structured instance buffer; parameters live in a cbuffer at b2.
@@ -191,6 +197,7 @@ struct DirectXRenderPipelines {
 }
 
 /// The generated `surfaces` pipeline: one draw per surface, per-draw uniforms.
+#[cfg_attr(not(feature = "screen-capture"), allow(dead_code))]
 struct SurfacePipeline {
     vertex: ID3D11VertexShader,
     fragment: ID3D11PixelShader,
@@ -1107,14 +1114,21 @@ impl DirectXRenderer {
         if surfaces.is_empty() {
             return Ok(());
         }
-        let devices = self.devices.as_ref().context("devices missing")?;
-        let resources = self.resources.as_mut().context("resources missing")?;
-        let ctx = &devices.device_context;
-        let cbuffers = self.globals.cbuffers();
-        let surface_cb = [Some(self.pipelines.surfaces.params_buffer.clone())];
-        let sampler = [self.globals.sampler.clone()];
+        #[cfg(not(feature = "screen-capture"))]
+        {
+            log::error!("DirectX renderer cannot import this surface source");
+            anyhow::bail!("unsupported surface source");
+        }
+        #[cfg(feature = "screen-capture")]
+        {
+            let devices = self.devices.as_ref().context("devices missing")?;
+            let resources = self.resources.as_mut().context("resources missing")?;
+            let ctx = &devices.device_context;
+            let cbuffers = self.globals.cbuffers();
+            let surface_cb = [Some(self.pipelines.surfaces.params_buffer.clone())];
+            let sampler = [self.globals.sampler.clone()];
 
-        for surface in surfaces {
+            for surface in surfaces {
             let gpui::SurfaceSource::WindowsCapture(frame) = &surface.source else {
                 log::error!("DirectX renderer cannot import this surface source");
                 anyhow::bail!("unsupported surface source");
@@ -1171,8 +1185,9 @@ impl DirectXRenderer {
                 ctx.OMSetBlendState(&self.pipelines.surfaces.blend, None, 0xFFFFFFFF);
                 ctx.DrawInstanced(4, 1, 0, 0);
             }
+            }
+            Ok(())
         }
-        Ok(())
     }
 
     /// Run a single blur pass: a full-screen (or composite) draw sampling `source_srv` into
@@ -1592,6 +1607,7 @@ impl DirectXResources {
     }
 
     fn retain_surface_views(&mut self, surfaces: &[PaintSurface]) {
+        #[cfg(feature = "screen-capture")]
         let active_keys = surfaces
             .iter()
             .filter_map(|surface| match &surface.source {
@@ -1601,6 +1617,11 @@ impl DirectXResources {
                 _ => None,
             })
             .collect::<SmallVec<[usize; 4]>>();
+        #[cfg(not(feature = "screen-capture"))]
+        let active_keys: SmallVec<[usize; 4]> = {
+            let _ = surfaces;
+            SmallVec::new()
+        };
         self.surface_views
             .retain(|key, _| active_keys.contains(key));
     }

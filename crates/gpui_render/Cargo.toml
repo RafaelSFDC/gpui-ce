@@ -26,20 +26,24 @@ smallvec.workspace = true
 wgsl-rs.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
-windows.workspace = true
+windows = { version = "0.62", default-features = false, features = ["Win32_Graphics_Direct3D_Fxc"] }
 
-[build-dependencies]
+[target.'cfg(not(windows))'.build-dependencies]
 naga = { version = "29.0.4", features = [
   "glsl-out",
   "hlsl-out",
   "msl-out",
   "wgsl-in",
 ] }
+
+[build-dependencies]
+naga = { version = "29.0.4", features = [
+  "wgsl-in",
+] }
 naga-old = { package = "naga", version = "24.0.0", features = [
   "hlsl-out",
   "wgsl-in",
 ] }
-gpui = { path = "../gpui", version = "0.4.0", package = "gpui-ce", default-features = false }
 wgsl-rs.workspace = true
 
 [dev-dependencies]

@@ -55,7 +55,7 @@ mod test;
 mod threaded_dispatcher;
 #[cfg(all(target_os = "macos", any(test, feature = "test-support")))]
 mod visual_test;
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "screen-capture"))]
 mod windows_screen_capture;
 
 pub use app_menu::*;
@@ -73,7 +73,7 @@ pub use tests::TestTextSystem;
 pub use threaded_dispatcher::ThreadedDispatcher;
 #[cfg(all(target_os = "macos", any(test, feature = "test-support")))]
 pub use visual_test::VisualTestPlatform;
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "screen-capture"))]
 pub use windows_screen_capture::WindowsScreenCaptureFrame;
 
 #[cfg(all(target_os = "windows", feature = "screen-capture"))]

@@ -48,13 +48,22 @@ inspector = ["gpui_macros/inspector"]
 leak-detection = ["backtrace"]
 wayland = ["gpui_platform/wayland"]
 x11 = ["gpui_platform/x11"]
-screen-capture = ["dep:windows-capture"]
+screen-capture = ["dep:windows-capture", "dep:windows-061"]
 windows-manifest = ["dep:embed-resource"]
 profiler = ["dep:hdrhistogram"]
 stacker = ["dep:stacksafe"]
 embedded-assets = ["dep:rust-embed"]
 hot-patching = ["dep:dioxus-devtools", "dep:subsecond"]
 image-default-formats = ["image/default-formats"]
+image-common-formats = [
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/bmp",
+  "image/ico",
+  "image/tiff",
+]
 
 [lib]
 name = "gpui"
@@ -161,7 +170,7 @@ windows = { workspace = true, features = [
   "Win32_System_Power",
 ] }
 windows-capture = { workspace = true, optional = true }
-windows-061 = { workspace = true, features = ["Win32_Graphics_Direct3D11"] }
+windows-061 = { workspace = true, features = ["Win32_Graphics_Direct3D11"], optional = true }
 
 
 [dev-dependencies]
