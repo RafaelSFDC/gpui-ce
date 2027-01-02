@@ -27,7 +27,7 @@ struct CapturedFrame {
     scale_factor: f32,
 }
 
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, test, feature = "inspect"))]
 #[derive(Clone, Default)]
 pub(crate) struct NodeDebugInfo {
     /// Whether the node was synthesized via
@@ -45,7 +45,7 @@ pub(crate) struct NodeDebugInfo {
     pub source_location: Option<&'static core::panic::Location<'static>>,
 }
 
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, test, feature = "inspect"))]
 #[derive(Clone, Default)]
 pub(crate) struct NodeCreator {
     pub view: Option<&'static str>,
@@ -139,7 +139,7 @@ pub(crate) struct A11yDebug {
     /// Window-space bounds of every node in the last update, retained here
     /// because the live map is cleared at the start of each frame.
     last_node_bounds: FxHashMap<NodeId, Bounds<Pixels>>,
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, test, feature = "inspect"))]
     last_node_info: FxHashMap<NodeId, NodeDebugInfo>,
     #[cfg(any(test, feature = "inspect"))]
     last_node_styles: FxHashMap<NodeId, ResolvedNodeStyle>,
@@ -207,7 +207,7 @@ impl A11yDebug {
         self.frame_number
     }
 
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, test, feature = "inspect"))]
     pub(crate) fn capture_node_info(&mut self, node_info: &FxHashMap<NodeId, NodeDebugInfo>) {
         self.last_node_info = node_info.clone();
     }
@@ -234,20 +234,12 @@ impl A11yDebug {
 
     #[cfg(any(test, feature = "inspect"))]
     pub(crate) fn node_debug_info(&self, id: NodeId) -> Option<A11yNodeDebugInfo> {
-        #[cfg(debug_assertions)]
-        {
-            self.last_node_info.get(&id).map(|info| A11yNodeDebugInfo {
-                synthetic: info.synthetic,
-                view: info.view,
-                element_id: info.element_id.clone(),
-                source_location: info.source_location,
-            })
-        }
-        #[cfg(not(debug_assertions))]
-        {
-            let _ = id;
-            None
-        }
+        self.last_node_info.get(&id).map(|info| A11yNodeDebugInfo {
+            synthetic: info.synthetic,
+            view: info.view,
+            element_id: info.element_id.clone(),
+            source_location: info.source_location,
+        })
     }
 
     /// Serialize the last tree update to a readable JSON string. Node ids are
@@ -266,7 +258,7 @@ impl A11yDebug {
                 .get(id)
                 .cloned()
                 .unwrap_or_else(|| id.0.to_string());
-            #[cfg(debug_assertions)]
+            #[cfg(any(debug_assertions, test, feature = "inspect"))]
             let provenance = self
                 .last_node_info
                 .get(id)
@@ -279,7 +271,7 @@ impl A11yDebug {
                     synthetic: info.synthetic.then_some(true),
                 })
                 .unwrap_or_default();
-            #[cfg(not(debug_assertions))]
+            #[cfg(not(any(debug_assertions, test, feature = "inspect")))]
             let provenance = NodeProvenance::default();
             let value = node_to_json(
                 *id,

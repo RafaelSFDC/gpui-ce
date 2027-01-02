@@ -103,3 +103,6 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 
 26. **Patch Z — Coalesced Headless/WARP VSync Queue (`gpui_windows`)**
     - `crates/gpui_windows/src/events.rs`, `platform.rs`: Coalesced `WM_GPUI_HIDDEN_UPDATE_WINDOW` per `HWND` (matching `RDW_INVALIDATE` -> `WM_PAINT` semantics) and capped headless/WARP vsync polling to 60Hz so software rasterization never piles up unbounded draw messages or pins all CPU cores at 100%.
+
+27. **Patch AA — Enable AccessKit Provenance (`NodeDebugInfo`) Under `feature = "inspect"` (`gpui`)**
+    - `crates/gpui/src/element.rs`, `view.rs`, `window/a11y.rs`, `window/a11y/debug.rs`: Widened `NodeDebugInfo` (`element_id`, `view`, `source_location`) capture from `cfg(debug_assertions)` to `cfg(any(debug_assertions, test, feature = "inspect"))` so `Window::a11y_node_debug_info` returns full provenance even in `--release --features inspect` builds while remaining zero-cost in plain release builds.

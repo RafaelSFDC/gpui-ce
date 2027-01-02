@@ -734,7 +734,7 @@ impl<E: Element> Drawable<E> {
                             }
                             window.a11y.node_bounds.insert(node_id, bounds);
                             pushed_a11y_node = window.a11y.nodes.push(node_id, node);
-                            #[cfg(debug_assertions)]
+                            #[cfg(any(debug_assertions, test, feature = "inspect"))]
                             if pushed_a11y_node {
                                 let view = window
                                     .a11y
@@ -804,7 +804,7 @@ impl<E: Element> Drawable<E> {
 
                 if pushed_a11y_node {
                     if let Some(global_id) = global_id.as_ref() {
-                        #[cfg(debug_assertions)]
+                        #[cfg(any(debug_assertions, test, feature = "inspect"))]
                         let creator = crate::window::a11y::debug::NodeCreator {
                             view: window
                                 .a11y
@@ -818,7 +818,7 @@ impl<E: Element> Drawable<E> {
                             global_id.accesskit_node_id(),
                             &mut window.a11y.nodes,
                         );
-                        #[cfg(debug_assertions)]
+                        #[cfg(any(debug_assertions, test, feature = "inspect"))]
                         {
                             builder = builder.with_creator(creator);
                         }

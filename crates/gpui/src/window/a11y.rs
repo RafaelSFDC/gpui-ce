@@ -170,7 +170,7 @@ pub(crate) struct A11y {
     /// so it can be dumped via [`crate::Window::debug_a11y_tree_json`].
     debug: debug::A11yDebug,
     /// Maps a view's [`EntityId`] to its `Render` type name
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, test, feature = "inspect"))]
     pub(crate) view_type_names: FxHashMap<EntityId, &'static str>,
 }
 
@@ -199,7 +199,7 @@ impl A11y {
             window_title,
             last_focus_without_node: None,
             debug: debug::A11yDebug::default(),
-            #[cfg(debug_assertions)]
+            #[cfg(any(debug_assertions, test, feature = "inspect"))]
             view_type_names: FxHashMap::default(),
         }
     }
@@ -368,7 +368,7 @@ impl A11y {
             frame,
             &self.node_bounds,
         );
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, test, feature = "inspect"))]
         self.debug.capture_node_info(&self.nodes.node_info);
         #[cfg(any(test, feature = "inspect"))]
         self.debug.capture_node_styles(&self.node_styles);
@@ -416,7 +416,7 @@ pub struct A11ySubtreeBuilder<'a> {
     nodes: &'a mut A11yNodeBuilder,
     /// Provenance of the real element whose `a11y_synthetic_children` is
     /// running.
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, test, feature = "inspect"))]
     creator: debug::NodeCreator,
 }
 
@@ -425,12 +425,12 @@ impl<'a> A11ySubtreeBuilder<'a> {
         Self {
             parent_id,
             nodes,
-            #[cfg(debug_assertions)]
+            #[cfg(any(debug_assertions, test, feature = "inspect"))]
             creator: debug::NodeCreator::default(),
         }
     }
 
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, test, feature = "inspect"))]
     pub(crate) fn with_creator(mut self, creator: debug::NodeCreator) -> Self {
         self.creator = creator;
         self
@@ -455,7 +455,7 @@ impl<'a> A11ySubtreeBuilder<'a> {
     /// in which case the node is discarded.
     pub fn push_child(&mut self, id: NodeId, node: accesskit::Node) -> bool {
         let pushed = self.nodes.push_leaf(id, node);
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, test, feature = "inspect"))]
         if pushed {
             self.nodes.record_node_info(
                 id,
@@ -493,7 +493,7 @@ pub(crate) struct A11yNodeBuilder {
     /// pattern, which allows a focused container to act as if a descendant is
     /// focused.
     active_descendant: Option<NodeId>,
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, test, feature = "inspect"))]
     node_info: FxHashMap<NodeId, debug::NodeDebugInfo>,
 }
 
@@ -506,13 +506,13 @@ impl A11yNodeBuilder {
             seen_ids: FxHashSet::default(),
             focus: None,
             active_descendant: None,
-            #[cfg(debug_assertions)]
+            #[cfg(any(debug_assertions, test, feature = "inspect"))]
             node_info: FxHashMap::default(),
         }
     }
 
-    /// Records provenance for a node already pushed this frame. Debug builds only.
-    #[cfg(debug_assertions)]
+    /// Records provenance for a node already pushed this frame.
+    #[cfg(any(debug_assertions, test, feature = "inspect"))]
     pub(crate) fn record_node_info(&mut self, id: NodeId, info: debug::NodeDebugInfo) {
         self.node_info.insert(id, info);
     }
@@ -586,7 +586,7 @@ impl A11yNodeBuilder {
         self.ids_stack.clear();
         self.nodes_stack.clear();
         self.seen_ids.clear();
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, test, feature = "inspect"))]
         self.node_info.clear();
         let mut root_node = accesskit::Node::new(accesskit::Role::Window);
         if let Some(title) = window_title {
