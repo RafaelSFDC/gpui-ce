@@ -14,7 +14,7 @@ use std::{collections::HashMap, fmt, sync::Arc};
 /// Each image in the children uses the cache that `image_cache_provider` returns, instead of the
 /// app-wide resource cache. Pass an `Entity` of an [`ImageCache`] to share one cache, or
 /// [`retain_all`] to get a cache that lives with this element's state. The provider is called
-/// during request layout and paint.
+/// during request layout, prepaint, and paint.
 ///
 /// Only [`crate::ImageSource::Resource`] sources use the cache. See [`crate::Img::image_cache`].
 ///
@@ -86,8 +86,8 @@ mod any_image_cache {
     }
 }
 
-/// The element that [`image_cache`] returns. It installs the cache for its children during layout
-/// and paint, and lays out like a `div`.
+/// The element that [`image_cache`] returns. It installs the cache for its children during layout,
+/// prepaint, and paint, and lays out like a `div`.
 pub struct ImageCacheElement {
     image_cache_provider: Box<dyn ImageCacheProvider>,
     style: StyleRefinement,
@@ -421,9 +421,7 @@ impl ImageCacheProvider for RetainAllImageCacheProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        Context, Render, TestAppContext, div, img, px, size, uniform_list,
-    };
+    use crate::{Context, Render, TestAppContext, div, img, px, size, uniform_list};
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -442,9 +440,7 @@ mod tests {
     }
 
     #[crate::test]
-    fn image_cache_element_propagates_cache_during_uniform_list_prepaint(
-        cx: &mut TestAppContext,
-    ) {
+    fn image_cache_element_propagates_cache_during_uniform_list_prepaint(cx: &mut TestAppContext) {
         let calls = Arc::new(AtomicUsize::new(0));
         let cache = cx.new(|_| CountingImageCache(Arc::clone(&calls)));
 
@@ -458,20 +454,18 @@ mod tests {
                 _window: &mut Window,
                 _cx: &mut Context<Self>,
             ) -> impl IntoElement {
-                image_cache(self.cache.clone())
-                    .size_full()
-                    .child(
-                        uniform_list("img-cache-list", 3, |range, _window, _cx| {
-                            range
-                                .map(|ix| {
-                                    div()
-                                        .h(px(40.0))
-                                        .child(img(PathBuf::from(format!("fake-{ix}.png"))).size(px(32.0)))
-                                })
-                                .collect()
-                        })
-                        .size_full(),
-                    )
+                image_cache(self.cache.clone()).size_full().child(
+                    uniform_list("img-cache-list", 3, |range, _window, _cx| {
+                        range
+                            .map(|ix| {
+                                div().h(px(40.0)).child(
+                                    img(PathBuf::from(format!("fake-{ix}.png"))).size(px(32.0)),
+                                )
+                            })
+                            .collect()
+                    })
+                    .size_full(),
+                )
             }
         }
 
