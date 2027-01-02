@@ -2,7 +2,7 @@
 
 - **Upstream Repository:** https://github.com/gpui-ce/gpui-ce.git
 - **Upstream Base Commit:** `7b7813b15e17ecb1ab5a83ba68b87697f5f8d3db`
-- **Local Fork Path:** `C:\Users\Win\Documents\GitHub\gpui-ce` (branch `main`)
+- **Local Fork Path:** `../gpui-ce` (sibling checkout, branch `main`)
 
 The previous `tessera-patches` branch was removed. Only the minimal, actively used patches remain:
 
@@ -21,7 +21,7 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
      Exposes `A11yNodeDebugInfo`, `ResolvedNodeStyle`, `Window::a11y_node_debug_info`, and `Window::a11y_node_style` under `#[cfg(any(test, feature = "inspect"))]` (implied by `test-support`, see Patch M).
 
 4. **Patch D — Ungated `render_to_image` & `GPUI_LOG_LEAKS_ONLY`**
-   - `crates/gpui/src/platform.rs`, `window.rs`, `crates/gpui_windows/src/directx_renderer.rs`, `window.rs`: Makes `render_to_image` available to `debug-bridge` screenshot capture.
+   - `crates/gpui/src/platform.rs`, `window.rs`, `crates/gpui_windows/src/directx_renderer.rs`, `window.rs`: Makes `render_to_image` available to `test-driver` screenshot capture.
    - `crates/gpui/src/app/entity_map.rs`: Supports `GPUI_LOG_LEAKS_ONLY` env var to log leaked handles instead of panicking during shutdown tests.
 
 5. **Patch E — Extended `aria_*` attributes (`gpui`)**
@@ -59,10 +59,10 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
     - `crates/gpui/src/window/a11y/debug.rs`, `crates/gpui/src/elements/div.rs`: Recorded `visible_bounds: Option<Bounds<Pixels>>` by intersecting element bounds with `window.content_mask().bounds` during prepaint so semantic audits see true scroll/clip visibility even through un-roled `div().overflow_x_scroll()` containers.
 
 12. **Patch L — Ignore Ambient OS Hover in `GPUI_FORCE_WARP=1` (`gpui_windows`)**
-    - `crates/gpui_windows/src/events.rs`: Skips ambient OS `WM_MOUSEMOVE` / `WM_NCMOUSEMOVE` events when `GPUI_FORCE_WARP=1` so `PrintWindow` pixel determinism is immune to where the host cursor is parked (synthetic `POST /click` / `POST /act` events remain unaffected).
+    - `crates/gpui_windows/src/events.rs`: Skips ambient OS `WM_MOUSEMOVE` / `WM_NCMOUSEMOVE` events when `GPUI_FORCE_WARP=1` so offscreen pixel determinism is immune to where the host cursor is parked (synthetic `test-driver` `act` events remain unaffected).
 
 13. **Patch M — Lightweight `inspect` Feature Split (`gpui`)**
-    - `crates/gpui/Cargo.toml`: Added `inspect = []` and made `test-support` imply `inspect`. Moved lightweight runtime inspection hooks (`animation_clock`, `a11y_node_debug_info`, `a11y_node_style`, `a11y_node_layout`, `hit_test_point`, `hitbox_a11y_nodes`) from `feature = "test-support"` to `feature = "inspect"` so `debug-bridge` no longer drags `proptest`, `leak-detection`, or the test harness into downstream builds.
+    - `crates/gpui/Cargo.toml`: Added `inspect = []` and made `test-support` imply `inspect`. Moved lightweight runtime inspection hooks (`animation_clock`, `a11y_node_debug_info`, `a11y_node_style`, `a11y_node_layout`, `hit_test_point`, `hitbox_a11y_nodes`) from `feature = "test-support"` to `feature = "inspect"` so `test-driver` no longer drags `proptest`, `leak-detection`, or the test harness into downstream builds.
 
 14. **Patch N — Only `MouseButton::Left` Release Ends Active Drag (`gpui`)**
     - `crates/gpui/src/window.rs` & `crates/gpui/src/elements/div.rs`: `active_drag` starts exclusively on `MouseButton::Left` (`elements/div.rs`), so both `window.rs` (`active_drag` clearing) and `div.rs` (`drop_listeners` dispatch) now require `event.button == MouseButton::Left`. Releasing `Right`/`Middle` mid-drag no longer prematurely cancels or drops the drag (WPT `pointerevents`).
@@ -106,3 +106,12 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 
 27. **Patch AA — Enable AccessKit Provenance (`NodeDebugInfo`) Under `feature = "inspect"` (`gpui`)**
     - `crates/gpui/src/element.rs`, `view.rs`, `window/a11y.rs`, `window/a11y/debug.rs`: Widened `NodeDebugInfo` (`element_id`, `view`, `source_location`) capture from `cfg(debug_assertions)` to `cfg(any(debug_assertions, test, feature = "inspect"))` so `Window::a11y_node_debug_info` returns full provenance even in `--release --features inspect` builds while remaining zero-cost in plain release builds.
+
+28. **Patch AB — Propagate `image_cache` During `ImageCacheElement::prepaint` (`gpui`)**
+    - `crates/gpui/src/elements/image_cache.rs`: Wrapped `ImageCacheElement::prepaint` in `window.with_image_cache(Some(image_cache), ...)` (matching `request_layout` and `paint`). Previously, virtualized lists (`uniform_list`, `list`, `VirtualList`, `VirtualGrid`) rendered items inside `prepaint()` with an empty `image_cache_stack`, bypassing bounded `ImageCache` implementations like `LruImageCache` and leaking full-resolution decoded images into the unbounded `ImgResourceLoader` asset cache forever. Guarded by `image_cache_element_propagates_cache_during_uniform_list_prepaint`.
+
+## Additional Fork Fixes
+
+- `262a3347fb` — Use `WS_POPUP` for `WindowKind::PopUp` and refresh display on work-area/DPI changes (`gpui_windows/src/{events,window}.rs`).
+- `79af7d47aa` — Scope `GroupHitboxes` per window `Frame` instead of an `App` global (`gpui/src/{elements/div,window}.rs`).
+- `a3768fb60d` — Reject zero dimensions in `RenderImage::from_bgra` and `from_rgba` (follow-up guard for Patch G).

@@ -156,9 +156,12 @@ impl Element for ImageCacheElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        for child in &mut self.children {
-            child.prepaint(window, cx);
-        }
+        let image_cache = self.image_cache_provider.provide(window, cx);
+        window.with_image_cache(Some(image_cache), |window| {
+            for child in &mut self.children {
+                child.prepaint(window, cx);
+            }
+        })
     }
 
     fn paint(
@@ -412,5 +415,74 @@ impl ImageCacheProvider for RetainAllImageCacheProvider {
                 )
             })
             .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Context, Render, TestAppContext, div, img, px, size, uniform_list,
+    };
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingImageCache(Arc<AtomicUsize>);
+
+    impl ImageCache for CountingImageCache {
+        fn load(
+            &mut self,
+            _resource: &Resource,
+            _window: &mut Window,
+            _cx: &mut App,
+        ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            None
+        }
+    }
+
+    #[crate::test]
+    fn image_cache_element_propagates_cache_during_uniform_list_prepaint(
+        cx: &mut TestAppContext,
+    ) {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let cache = cx.new(|_| CountingImageCache(Arc::clone(&calls)));
+
+        struct ListWithCache {
+            cache: Entity<CountingImageCache>,
+        }
+
+        impl Render for ListWithCache {
+            fn render(
+                &mut self,
+                _window: &mut Window,
+                _cx: &mut Context<Self>,
+            ) -> impl IntoElement {
+                image_cache(self.cache.clone())
+                    .size_full()
+                    .child(
+                        uniform_list("img-cache-list", 3, |range, _window, _cx| {
+                            range
+                                .map(|ix| {
+                                    div()
+                                        .h(px(40.0))
+                                        .child(img(PathBuf::from(format!("fake-{ix}.png"))).size(px(32.0)))
+                                })
+                                .collect()
+                        })
+                        .size_full(),
+                    )
+            }
+        }
+
+        let (_view, vcx) = cx.add_window_view(|_, _| ListWithCache { cache });
+        vcx.update(|window, cx| {
+            window.resize(size(px(200.0), px(200.0)));
+            window.draw(cx).clear(cx);
+        });
+        assert!(
+            calls.load(Ordering::Relaxed) >= 3,
+            "expected uniform_list items rendered inside prepaint to use enclosing image_cache"
+        );
     }
 }
