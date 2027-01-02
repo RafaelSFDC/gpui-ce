@@ -574,6 +574,18 @@ impl WindowsWindow {
             }
             unsafe { SetWindowPlacement(hwnd, &placement)? };
         } else {
+            let rect = placement.rcNormalPosition;
+            unsafe {
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    rect.left,
+                    rect.top,
+                    rect.right - rect.left,
+                    rect.bottom - rect.top,
+                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW,
+                );
+            }
             this.state.initial_placement.set(Some(WindowOpenStatus {
                 placement,
                 state: WindowOpenState::Windowed,
@@ -664,7 +676,7 @@ impl PlatformWindow for WindowsWindow {
                         bounds.origin.y.0,
                         rect.right - rect.left,
                         rect.bottom - rect.top,
-                        SWP_NOMOVE,
+                        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
                     )
                     .context("unable to set window content size")
                     .log_err();
@@ -923,6 +935,15 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn is_active(&self) -> bool {
+        static HEADLESS_ACTIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let headless_active = *HEADLESS_ACTIVE.get_or_init(|| {
+            std::env::var("SHADCN_HEADLESS")
+                .ok()
+                .is_some_and(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes" | "YES"))
+        });
+        if headless_active && !unsafe { IsWindowVisible(self.0.hwnd).as_bool() } {
+            return true;
+        }
         self.0.hwnd == unsafe { GetActiveWindow() }
     }
 

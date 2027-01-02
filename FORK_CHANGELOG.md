@@ -93,3 +93,13 @@ The previous `tessera-patches` branch was removed. Only the minimal, actively us
 
 23. **Patch W — Compact `WindowProfiler` Histograms & Bounded Profiler Ring Buffers (`gpui`)**
     - `crates/gpui/src/profiler.rs`, `crates/gpui/src/profiler/journal.rs`: Replaced unbounded `Histogram::new(3)` in `WindowProfiler::new` with auto-resizing `Histogram::new_with_bounds(1, ..., 2)` (~12 KiB each), and reduced fixed profiler ring buffers (`MAX_TASK_TIMINGS` 16 MiB → 512 KiB, `MAX_FRAME_TIMINGS` 16 MiB → 512 KiB, `MAX_JOURNAL_ENTRIES` 4 MiB → 256 KiB), cutting per-thread/per-window profiler RAM from ~36+ MiB to ~1.3 MiB in both live `debug-profiler` apps and workspace tests.
+
+24. **Patch X — Hidden/Headless Window Bounds, Non-Activating Resize, Logical Active State, & Frame Pumping on Windows (`gpui_windows`)**
+    - `crates/gpui_windows/src/window.rs`: When `params.show == false`, apply `placement.rcNormalPosition` via `SetWindowPos(..., SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW)` so hidden/headless windows start at the requested viewport bounds instead of `CW_USEDEFAULT`; pass `SWP_NOZORDER | SWP_NOACTIVATE` in `WindowsWindow::resize` so programmatic resizes never steal OS focus or disturb Z-order; report `is_active() == true` for hidden `SHADCN_HEADLESS=1` windows so titlebar/focus/caret visuals match an active desktop window bit-for-bit without stealing OS focus.
+    - `crates/gpui_windows/src/events.rs`, `platform.rs`: Added `WM_GPUI_HIDDEN_UPDATE_WINDOW` (`draw_window(handle, false)`) posted by the vsync thread for hidden windows when `GPUI_FORCE_WARP` or `SHADCN_HEADLESS` is set, giving headless windows the same dirty-only frame cadence as visible windows without popping up on screen.
+
+25. **Patch Y — Deterministic `FrameStats` Inspection (`gpui`)**
+    - `crates/gpui/src/window.rs`, `gpui.rs`: Added `FrameStats` (`quads`, `shadows`, `paths`, `underlines`, `monochrome_sprites`, `subpixel_sprites`, `polychrome_sprites`, `surfaces`, `backdrop_filters`, `hitboxes`) and `Window::frame_stats(&self)` under `#[cfg(any(test, feature = "inspect"))]` for machine-independent P0 rendering complexity assertions.
+
+26. **Patch Z — Coalesced Headless/WARP VSync Queue (`gpui_windows`)**
+    - `crates/gpui_windows/src/events.rs`, `platform.rs`: Coalesced `WM_GPUI_HIDDEN_UPDATE_WINDOW` per `HWND` (matching `RDW_INVALIDATE` -> `WM_PAINT` semantics) and capped headless/WARP vsync polling to 60Hz so software rasterization never piles up unbounded draw messages or pins all CPU cores at 100%.

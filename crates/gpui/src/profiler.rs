@@ -938,24 +938,15 @@ impl WindowProfiler {
                 10_000_000_000,
                 "dirty-to-present",
             )?,
-            draw_duration_histogram: Self::new_bounded_histogram(
-                10_000_000_000,
-                "draw duration",
-            )?,
+            draw_duration_histogram: Self::new_bounded_histogram(10_000_000_000, "draw duration")?,
             present_interval_histogram: Self::new_bounded_histogram(
                 10_000_000_000,
                 "present interval",
             )?,
             first_input_at: None,
             pending_input_count: 0,
-            input_latency_histogram: Self::new_bounded_histogram(
-                10_000_000_000,
-                "input latency",
-            )?,
-            events_per_frame_histogram: Self::new_bounded_histogram(
-                65_536,
-                "events per frame",
-            )?,
+            input_latency_histogram: Self::new_bounded_histogram(10_000_000_000, "input latency")?,
+            events_per_frame_histogram: Self::new_bounded_histogram(65_536, "events per frame")?,
             mid_draw_events_dropped: 0,
             last_present_at: None,
             animating_at_last_present: false,

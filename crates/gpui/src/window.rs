@@ -932,6 +932,35 @@ pub struct HitTestPointResult {
     pub blocking_a11y_node: Option<accesskit::NodeId>,
 }
 
+/// Deterministic primitive counts from the last rendered frame's [`Scene`].
+///
+/// Enables machine-independent P0 complexity gates (quads, sprites, paths, shadows, hitboxes)
+/// without depending on wall-clock timing or hardware GPU variance.
+#[cfg(any(test, feature = "inspect"))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FrameStats {
+    /// Number of painted quads.
+    pub quads: usize,
+    /// Number of painted box shadows.
+    pub shadows: usize,
+    /// Number of painted vector paths.
+    pub paths: usize,
+    /// Number of painted underlines.
+    pub underlines: usize,
+    /// Number of painted monochrome sprites (glyphs / monochrome SVGs).
+    pub monochrome_sprites: usize,
+    /// Number of painted subpixel sprites.
+    pub subpixel_sprites: usize,
+    /// Number of painted polychrome sprites (images / multicolor SVGs).
+    pub polychrome_sprites: usize,
+    /// Number of painted external surfaces.
+    pub surfaces: usize,
+    /// Number of painted backdrop filters.
+    pub backdrop_filters: usize,
+    /// Number of registered hitboxes in the last rendered frame.
+    pub hitboxes: usize,
+}
+
 /// An identifier for a [Hitbox] which also includes [HitboxBehavior].
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
 pub struct HitboxId(u64);
@@ -7487,6 +7516,24 @@ impl Window {
     /// Returns `true` when [`Self::settlement`] reports no pending work.
     pub fn is_settled(&self) -> bool {
         self.settlement().settled
+    }
+
+    /// Returns deterministic primitive and hitbox counts for the last rendered frame.
+    #[cfg(any(test, feature = "inspect"))]
+    pub fn frame_stats(&self) -> FrameStats {
+        let scene = &self.rendered_frame.scene;
+        FrameStats {
+            quads: scene.quads.len(),
+            shadows: scene.shadows.len(),
+            paths: scene.paths.len(),
+            underlines: scene.underlines.len(),
+            monochrome_sprites: scene.monochrome_sprites.len(),
+            subpixel_sprites: scene.subpixel_sprites.len(),
+            polychrome_sprites: scene.polychrome_sprites.len(),
+            surfaces: scene.surfaces.len(),
+            backdrop_filters: scene.backdrop_filters.len(),
+            hitboxes: self.rendered_frame.hitboxes.len(),
+        }
     }
 
     /// How many accessibility trees this window has built; zero before the

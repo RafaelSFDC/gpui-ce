@@ -183,12 +183,12 @@ pub use text_system::*;
 pub use transition::*;
 pub use util::{FutureExt, TextRangeExt, Timeout};
 pub use view::*;
-#[cfg(any(test, feature = "inspect"))]
-pub use window::HitTestPointResult;
 pub use window::WindowSettlement;
 #[cfg(any(test, feature = "inspect"))]
 pub use window::a11y::debug::{A11yNodeDebugInfo, ResolvedNodeLayout, ResolvedNodeStyle};
 pub use window::*;
+#[cfg(any(test, feature = "inspect"))]
+pub use window::{FrameStats, HitTestPointResult};
 
 #[cfg(not(target_family = "wasm"))]
 pub use pollster::block_on;

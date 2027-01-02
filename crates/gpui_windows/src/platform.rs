@@ -321,9 +321,20 @@ impl WindowsPlatform {
         std::thread::Builder::new()
             .name("VSyncProvider".to_owned())
             .spawn(move || {
+                let paint_hidden = ["GPUI_FORCE_WARP", "SHADCN_HEADLESS"].iter().any(|key| {
+                    std::env::var(key)
+                        .ok()
+                        .is_some_and(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes" | "YES"))
+                });
                 let vsync_provider = VSyncProvider::new();
                 loop {
-                    vsync_provider.wait_for_vsync();
+                    if paint_hidden {
+                        // Cap headless/WARP cadence to ~60Hz instead of hammering at 144/240Hz
+                        // on high-refresh monitors while software-rasterizing on CPU.
+                        std::thread::sleep(std::time::Duration::from_millis(16));
+                    } else {
+                        vsync_provider.wait_for_vsync();
+                    }
                     if check_device_lost(&directx_device.device)
                         || invalidate_devices.fetch_and(false, Ordering::Acquire)
                     {
@@ -341,7 +352,17 @@ impl WindowsPlatform {
                     };
                     for hwnd in all_windows.read().iter() {
                         unsafe {
-                            let _ = RedrawWindow(Some(hwnd.as_raw()), None, None, RDW_INVALIDATE);
+                            let raw = hwnd.as_raw();
+                            if IsWindowVisible(raw).as_bool() {
+                                let _ = RedrawWindow(Some(raw), None, None, RDW_INVALIDATE);
+                            } else if paint_hidden && crate::events::try_queue_hidden_draw(raw) {
+                                let _ = PostMessageW(
+                                    Some(raw),
+                                    WM_GPUI_HIDDEN_UPDATE_WINDOW,
+                                    WPARAM(0),
+                                    LPARAM(0),
+                                );
+                            }
                         }
                     }
                 }

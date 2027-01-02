@@ -5,6 +5,8 @@ use std::{
 
 use anyhow::{Context, Result};
 use collections::FxHashMap;
+#[cfg(feature = "screen-capture")]
+use gpui_render::shaders::common::SurfaceColorFormat;
 use gpui_render::{
     InstanceRange, TargetStack,
     artifacts::{Dx11DrawConstants, Dx11DrawConstantsBinding},
@@ -19,8 +21,6 @@ use gpui_render::{
         surface::SurfaceUniforms,
     },
 };
-#[cfg(feature = "screen-capture")]
-use gpui_render::shaders::common::SurfaceColorFormat;
 use gpui_util::ResultExt;
 use smallvec::SmallVec;
 use wgsl_rs::std::{vec2f, vec4f};
@@ -1129,62 +1129,62 @@ impl DirectXRenderer {
             let sampler = [self.globals.sampler.clone()];
 
             for surface in surfaces {
-            let gpui::SurfaceSource::WindowsCapture(frame) = &surface.source else {
-                log::error!("DirectX renderer cannot import this surface source");
-                anyhow::bail!("unsupported surface source");
-            };
-            let key = frame.texture().as_raw() as usize;
-            if let std::collections::hash_map::Entry::Vacant(entry) =
-                resources.surface_views.entry(key)
-            {
-                let mut srv = None;
-                // Screen capture uses windows 0.61 while this renderer uses 0.62. COM interface
-                // pointers are ABI-stable; transferring an owned clone keeps the texture alive.
-                let texture =
-                    unsafe { ID3D11Texture2D::from_raw(frame.texture().clone().into_raw()) };
-                unsafe {
-                    devices
-                        .device
-                        .CreateShaderResourceView(&texture, None, Some(&mut srv))?
+                let gpui::SurfaceSource::WindowsCapture(frame) = &surface.source else {
+                    log::error!("DirectX renderer cannot import this surface source");
+                    anyhow::bail!("unsupported surface source");
                 };
-                entry.insert(CachedSurfaceView { texture, srv });
-            }
-            let texture_srv = &resources
-                .surface_views
-                .get(&key)
-                .context("capture surface view cache insertion failed")?
-                .srv;
-            // The surface shader declares both planes; RGBA captures bind one view to both.
-            let texture_srvs = [texture_srv.clone(), texture_srv.clone()];
+                let key = frame.texture().as_raw() as usize;
+                if let std::collections::hash_map::Entry::Vacant(entry) =
+                    resources.surface_views.entry(key)
+                {
+                    let mut srv = None;
+                    // Screen capture uses windows 0.61 while this renderer uses 0.62. COM interface
+                    // pointers are ABI-stable; transferring an owned clone keeps the texture alive.
+                    let texture =
+                        unsafe { ID3D11Texture2D::from_raw(frame.texture().clone().into_raw()) };
+                    unsafe {
+                        devices
+                            .device
+                            .CreateShaderResourceView(&texture, None, Some(&mut srv))?
+                    };
+                    entry.insert(CachedSurfaceView { texture, srv });
+                }
+                let texture_srv = &resources
+                    .surface_views
+                    .get(&key)
+                    .context("capture surface view cache insertion failed")?
+                    .srv;
+                // The surface shader declares both planes; RGBA captures bind one view to both.
+                let texture_srvs = [texture_srv.clone(), texture_srv.clone()];
 
-            let uniforms = SurfaceUniforms {
-                bounds: surface.bounds.into(),
-                content_mask: surface.content_mask.into(),
-                color_format: SurfaceColorFormat::Rgba,
-                opacity: 1.0,
-                padding0: 0,
-                padding1: 0,
-                padding2: 0,
-                padding3: 0,
-                padding4: 0,
-                padding5: 0,
-            };
-            update_buffer(ctx, &self.pipelines.surfaces.params_buffer, &[uniforms])?;
+                let uniforms = SurfaceUniforms {
+                    bounds: surface.bounds.into(),
+                    content_mask: surface.content_mask.into(),
+                    color_format: SurfaceColorFormat::Rgba,
+                    opacity: 1.0,
+                    padding0: 0,
+                    padding1: 0,
+                    padding2: 0,
+                    padding3: 0,
+                    padding4: 0,
+                    padding5: 0,
+                };
+                update_buffer(ctx, &self.pipelines.surfaces.params_buffer, &[uniforms])?;
 
-            unsafe {
-                ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-                ctx.RSSetViewports(Some(slice::from_ref(&resources.viewport)));
-                ctx.VSSetShader(&self.pipelines.surfaces.vertex, None);
-                ctx.PSSetShader(&self.pipelines.surfaces.fragment, None);
-                ctx.VSSetConstantBuffers(0, Some(&cbuffers));
-                ctx.PSSetConstantBuffers(0, Some(&cbuffers));
-                ctx.VSSetConstantBuffers(DATA_REGISTER, Some(&surface_cb));
-                ctx.PSSetConstantBuffers(DATA_REGISTER, Some(&surface_cb));
-                ctx.PSSetShaderResources(PRIMARY_TEXTURE_REGISTER, Some(&texture_srvs));
-                ctx.PSSetSamplers(SURFACE_SAMPLER_REGISTER, Some(&sampler));
-                ctx.OMSetBlendState(&self.pipelines.surfaces.blend, None, 0xFFFFFFFF);
-                ctx.DrawInstanced(4, 1, 0, 0);
-            }
+                unsafe {
+                    ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+                    ctx.RSSetViewports(Some(slice::from_ref(&resources.viewport)));
+                    ctx.VSSetShader(&self.pipelines.surfaces.vertex, None);
+                    ctx.PSSetShader(&self.pipelines.surfaces.fragment, None);
+                    ctx.VSSetConstantBuffers(0, Some(&cbuffers));
+                    ctx.PSSetConstantBuffers(0, Some(&cbuffers));
+                    ctx.VSSetConstantBuffers(DATA_REGISTER, Some(&surface_cb));
+                    ctx.PSSetConstantBuffers(DATA_REGISTER, Some(&surface_cb));
+                    ctx.PSSetShaderResources(PRIMARY_TEXTURE_REGISTER, Some(&texture_srvs));
+                    ctx.PSSetSamplers(SURFACE_SAMPLER_REGISTER, Some(&sampler));
+                    ctx.OMSetBlendState(&self.pipelines.surfaces.blend, None, 0xFFFFFFFF);
+                    ctx.DrawInstanced(4, 1, 0, 0);
+                }
             }
             Ok(())
         }
